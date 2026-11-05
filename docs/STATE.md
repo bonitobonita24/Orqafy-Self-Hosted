@@ -1,6 +1,12 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-11-01 (Full Auto — v0.2.0 → v0.2.1 → v0.2.2 released)
+**Last updated:** 2026-11-05 (board cleanup + live-state refresh)
+
+<!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
+- **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
+- **LAST_DONE:** v0.2.1/v0.2.2 security releases (next RCE, zod 4) + dev admin login vaulted (ORQ-64)
+- **NEXT:** owner pastes D-36/37/38 back-port into docs/PRODUCT.md (ORQ-61); all other backlog is gated
+- **BLOCKERS:** device/tunnel/sync-cost tests need hardware or a live stack; Tauri + cloud add-on owner-gated
 
 ## ⭐ NEWEST — 2026-11-01 (Full Auto, continued) — supersedes the 2026-10-31 block's "remaining" list
 - **Security releases after v0.2.0:** a fresh `pnpm audit` found a CRITICAL **next ≤15.5.27 unauthenticated
