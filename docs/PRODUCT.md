@@ -74,6 +74,12 @@ per user (e.g. finance visibility is a permission, not hardwired to a role). A p
 the narrow task-scoped `upload_photo` permission + the `photos.create` procedure. `manage_files` stays
 reserved for full document management — field staff never need it to capture photos.
 
+**Passwords (D-37):** every signed-in user can **change their own password** (current password
+required; rate-limited). An admin with `manage_users` can **reset** any user's password — this is the
+recovery path for a forgotten password. There is **no email-based reset** (LAN-first install, no SMTP
+assumed). Any password change or reset signs the user out everywhere: older mobile tokens and web
+sessions stop working.
+
 ---
 
 ## Core Entities
@@ -167,6 +173,11 @@ completed milestone + its photos → **signs off or rejects** → the PM is noti
   continuous tracking or location history.**
 - **Photos** — site photos carrying GPS/EXIF.
 
+**Document access (D-36):** this is a single-company install, so documents **not** flagged SPI are
+shared across the organisation — any signed-in user can list and download them. The **SPI flag is the
+confidentiality boundary**: SPI documents need `view_finances`. Per-project document confidentiality is
+a possible future feature, not v1 behaviour.
+
 ---
 
 ## Compliance & Data Privacy
@@ -175,9 +186,15 @@ completed milestone + its photos → **signs off or rejects** → the PM is noti
   other regions layer their own obligations.
 - **Controller:** the **installing firm** is the data controller — **not Powerbyte**. The product's job
   is to **provide the mechanisms** for compliance, not to act as controller.
-- **DPA mechanisms — built into v1:** configurable **retention periods**, **export-my-data** and
-  **delete-my-data** actions for data-subject requests, and an **access audit log** (who viewed/
-  downloaded what).
+- **DPA mechanisms — built into v1 (defaults confirmed, D-38):**
+  - **Retention periods** per category (`audit_log`, `notification`, `photo`, `document`,
+    `completed_project`, `leave_request`). Unset = never auto-delete. The retention job runs
+    **dry-run by default**. SPI/payroll records are never a retention category.
+  - **Export-my-data** for every user (self-service); admins can export any user.
+  - **Erasure** is **admin-only** (`manage_users`). It pseudonymizes the person in place. SPI/payroll
+    documents are **kept** (the firm's legal records), with the uploader reference pseudonymized.
+  - **Access audit log** — who viewed/downloaded what, including SPI views, with the request IP.
+  - **Breach notification** is **not** a v1 feature.
 - **DPO:** a configuration field the installing firm fills in ("to be appointed" acceptable at setup).
 - **gov_lgu_flag:** `false` at product level (generic product). **WCAG 2.2 AA is a build target**
   regardless — good practice for public OSS and for firms that serve government clients.
