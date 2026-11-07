@@ -4,6 +4,17 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-11-05 — Resume scan + housekeeping
+
+**In your words:** "do it all one at a time", then "save session and stop the reboot loop"
+
+✅ **Answered decision cards moved to Ready to Test** (ORQ-52, 54, 55, 56, 58). Moving them to Done is your call.
+✅ **CLAUDE.md status block is current again.** It used to say "await owner on M-4b"; it now shows Phase 7/8, v0.2.2 and ORQ-61 next (`84ac52c`).
+✅ **4 old branches deleted.** Each was checked first: its changes were already on main.
+⏳ **ORQ-61** — paste the 3 blocks from `docs/planning/PRODUCT_BACKPORT_D36-38.md` into `docs/PRODUCT.md`, then say "pasted".
+💬 **Session saved and reboot loop stopped at your request** (2026-11-07).
+⛔ **Everything else is blocked**: hardware/tunnel tests, Tauri, cloud add-on, or AIEF-seat tooling fixes.
+
 ## 2026-10-31 — v0.2.0 release + two backlog chores (Full Auto)
 
 **In your words:** "yes do it all and do all other pending tasks in squirlnote in full auto mode"
