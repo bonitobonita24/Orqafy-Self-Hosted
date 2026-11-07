@@ -185,3 +185,85 @@ before; (c) is a months-long engine, not a tweak.
 `commandline`), `/nextcloud/desktop` (`src/gui/folder.cpp`, `sync-exclude.lst`),
 `/websites/nextcloud_server_developer_manual` (WebDAV search + index). Items marked ⚠️ or listed in §5
 are unverified.*
+
+
+---
+
+## Measured resource cost (ORQ-9, 2026-11-08)
+
+Measured on the dev box; D-14 engine (`nextcloudcmd` + Nextcloud server). Raw samples were kept in the session scratchpad, not in the repo.
+
+### Versions and topology
+
+- Nextcloud server: `nextcloud:31.0.8-apache` (31.0.8.1, PHP 8.3.25, mod_php Apache). No separate cron container (default AJAX background jobs).
+- Its own DB: `postgres:16-alpine`; its own cache/locking: `valkey/valkey:8-alpine`. This is the "own DB + Redis/Valkey" topology from R3b (row A), NOT sharing the Orqafy Postgres or MinIO. Files stored on a local Docker volume (no S3 primary storage).
+- Client: `nextcloudcmd` from Ubuntu 24.04 apt package `nextcloud-desktop-cmd` (no usable nextcloud/client Docker image exists), run as a one-shot container: `nextcloudcmd --non-interactive --user admin --password ... /sync http://nc/`. Container-to-container over a compose network.
+- Orqafy dev stack (project `orqafy_dev`): postgres:16-alpine, pgbouncer, valkey:8-alpine, minio/minio:latest. NOT running: app/worker (not built, so nothing served on :56483), pgadmin, mailhog, minio-init (minio/mc pull denied). The stack was stopped for 6 days. Host ports 56473-56477 failed to bind in WSL2 (`/forwards/expose ... 500`), so it was started with shell env overrides (47473-47477) without editing any repo file. Containers are left running.
+
+### Method
+
+- `docker stats --no-stream` loop; each pass takes ~2 s plus a 2 s sleep, so effective spacing is ~4-5 s (not exactly 5 s). Mean/peak computed over those samples. RAM = container "usage" (includes page cache charged to cgroup).
+- Phases: baseline (stack only) 2 min; NC idle 5 min, starting ~30 s after `status.php` reported installed:true; full sync; incremental sync.
+- Test set: 4 x 150 MB random `.dwg` files + 1000 random `.jpg` of 10-500 KB = 855 MB, 1004 files (random data is incompressible; the first sync also pulled down ~50 default Nextcloud sample files, so the server holds 1056 files / 890 MB).
+- Incremental: 49 photos appended +50 KB each and `plan_1.dwg` appended +1 MB (so the whole 151 MB file was re-uploaded, since there is no delta sync): 50 files changed.
+
+### Results
+
+#### Phase A: baseline, Orqafy infra only (26 samples)
+| Container | CPU mean % | CPU peak % | RAM mean MiB | RAM peak MiB |
+|---|---|---|---|---|
+| orqafy_dev_minio | 1.4 | 9.6 | 92.9 | 102.6 |
+| orqafy_dev_postgres | 0.4 | 2.7 | 19.5 | 20.2 |
+| orqafy_dev_pgbouncer | 0.3 | 2.6 | 3.9 | 4.2 |
+| orqafy_dev_valkey | 0.4 | 2.0 | 6.2 | 7.9 |
+| Total | ~2.5 | | ~122 | ~135 |
+
+#### Phase B: Nextcloud idle, 5 min (63 samples, alongside the above)
+| Container | CPU mean % | CPU peak % | RAM mean MiB | RAM peak MiB |
+|---|---|---|---|---|
+| nc (apache+PHP) | 0.0 | 0.0 | 516.5 | 636.5 |
+| nc-db (postgres) | 0.1 | 1.3 | 43.3 | 47.2 |
+| nc-valkey | 0.1 | 0.2 | 3.7 | 3.9 |
+| Orqafy stack (4 ctrs, unchanged) | ~2.6 | | ~129 | |
+| NC subtotal | ~0.2 | | ~563 | ~688 |
+Note: nc RAM peak is early in the window (Apache workers + OPcache warm-up); the 516 MiB mean includes that.
+
+#### Phase C1: full upload, nextcloudcmd, 855 MB / 1004 files
+Wall time: 71.6 s (exit 0; ~12 MB/s effective on loopback). 16 samples.
+| Container | CPU mean % | CPU peak % | RAM mean MiB | RAM peak MiB |
+|---|---|---|---|---|
+| nextcloudcmd client | 11.2 (see caveat) | 108.3 | 488.1 | 502.9 |
+| nc (apache+PHP) | 48.4 | 171.2 | 353.8 | 379.1 |
+| nc-db | 32.8 | 42.2 | 42.0 | 45.3 |
+| nc-valkey | 5.5 | 7.9 | 3.8 | 3.9 |
+| Orqafy minio/pg/valkey/pgbouncer | ~1-2 total | ~3 each | ~129 | |
+(CPU% is per-core: 100% = 1 core of 12. Client mean is low because it only appears in 14 of the 16 samples and includes start-up. nc RAM is lower than idle because Apache workers had been recycled; do not read it as a reduction under load.)
+
+#### Phase C2: incremental run, 50 files changed (about 151 MB re-uploaded plus 49 x 50 KB)
+Wall time: 11.6 s (exit 0). Only 2 samples were captured (run shorter than the sampling interval), so treat numbers as indicative only.
+| Container | CPU mean % | CPU peak % | RAM peak MiB |
+|---|---|---|---|
+| client | 0.0 (1 sample) | 0.0 | 13.6 |
+| nc | 80.2 | 129.2 | 397.1 |
+| nc-db | 20.9 | 35.3 | 44.2 |
+| nc-valkey | 1.7 | 2.6 | 3.9 |
+A pure scan-with-no-changes run was not measured separately.
+
+### Verdict
+
+Acceptable.
+
+- Idle Nextcloud adds ~0.55-0.7 GB RAM (apache+PHP ~0.5 GB, own Postgres ~45 MB, Valkey ~4 MB) and ~0.2% CPU, on top of ~0.13 GB for Postgres+Valkey+MinIO.
+- A 0.9 GB / 1000-file bulk sync peaked at ~1.7 cores on the server for ~70 s; an incremental one ~1.3 cores for ~12 s. Server load is spiky on CPU, flat on RAM.
+- Recommended server minimum: 8 GB RAM / 4 cores (4 GB is workable for Nextcloud + Postgres/Valkey/MinIO alone; 8 GB leaves headroom for the app, worker, OCR/AI sidecars and OS cache). Budget ~1 GB extra for Nextcloud under several concurrent clients (not measured).
+- The `nextcloudcmd` client peaked ~0.5 GB RAM and 1 core during the bulk run: ~0.5 GB RAM per syncing client machine during a run.
+- No delta sync: a changed 151 MB file re-uploads whole (the incremental run re-uploaded `plan_1.dwg` in full after a +1 MB append).
+
+### Caveats
+
+- WSL2 + Docker Desktop VM, loopback/bridge network, NVMe-class disk: wall times are optimistic versus a LAN with a real client machine. Client was colocated with the server, so they competed for the same cores.
+- Effective sample interval ~4-5 s; the incremental phase has only 2 samples. Single run per phase, no repeats.
+- Orqafy app and worker were NOT running, so real-world totals will be higher (Next.js dev alone typically adds several hundred MB).
+- Random incompressible payload; no previews/thumbnails generated; background jobs via default AJAX, not cron.
+- Concurrent clients untested (tracked in `docs/TASK_QUEUE.md`). Also not measured: Versions / Team Folders apps, virus-scan or full-text apps, `--exclude`/`--unsyncedfolders`, continuous-sync loop overhead (the D-14 one-shot caveat is untouched). A no-change scan run was not measured separately.
+- Host: WSL2, 12 vCPU, 32 GB RAM (~22.7 GB used by other projects' stacks at the end of the run); not a real desktop-as-server box.

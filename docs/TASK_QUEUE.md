@@ -102,7 +102,7 @@ the fix is in + a regression test where the fix is app code + gates green (typec
   `.eslintrc*`); (b) `audit-app.sh` reports a Trivy DB download failure as a CVE finding; (c)
   `gen-release-notes` writes a stale "Claude Opus 4.8" co-author trailer.
 
-_The three below are BLOCKED — they require real hardware / a running stack / a live tunnel, none of which
+_The two remaining below are BLOCKED — they require real hardware / a running stack / a live tunnel, none of which
 exist yet. They are NOT actionable now; they gate a later phase._
 
 - 🔴 **[BLOCKED-hardware] Real-device geofence-over-tunnel test** (iOS + Android) before Phase 3 — needs `gate: external`
@@ -111,10 +111,7 @@ exist yet. They are NOT actionable now; they gate a later phase._
   Decides whether the reverse-tunnel choice (Pangolin `newt`) is merely preferred or actually required.
   Done: measured trigger→delivery latency on both platforms, recorded in `docs/planning/R1_REMOTE_ACCESS.md`.
   `<source: agent-found 2026-09-06>`
-- 🔴 **[BLOCKED-post-scaffold] Sync-engine resource-cost check** — needs the stack actually running. `gate: server-side`
-  Measure idle and sync-load RAM/CPU on a desktop-as-server box already running Postgres + Valkey + MinIO
-  before the choice is locked. Done: figures recorded in the winning engine's decision doc.
-  `<source: agent-found 2026-09-06>`
+- ✅ **[BLOCKED-post-scaffold] Sync-engine resource-cost check** — DONE 2026-11-08 (ORQ-9) — measured on dev box, figures in docs/planning/R8_NEXTCLOUD_SYNC.md; verdict acceptable, min 8 GB/4 cores. Concurrent-client load still untested.
 - 🔴 **[BLOCKED-infra] Pangolin throughput test — BLOCKING before any customer install** — needs a live `gate: owner (HARD HOLD — needs live tunnel deploy)`
   tunnel deploy (HARD HOLD). Newt/Gerbil has maintainer-acknowledged sequential-packet processing:
   historically ~1–6 MB/s single-stream, reaching ~180 Mbit/s only with **Newt ≥1.16.0 +
@@ -131,6 +128,8 @@ exist yet. They are NOT actionable now; they gate a later phase._
 
 ### Agent-found (Phase 4 build)
 
+- 🔴 **[follow-up] Concurrent-client sync load + whole-file re-upload cost** — ORQ-9 tested one client only; measure 3–5 concurrent nextcloudcmd clients and note that Nextcloud has no delta sync (large drawings re-upload whole). `gate: server-side` `source: agent-found 2026-11-08`
+- 🟡 **[watch] Dev-stack host ports 56473–56477 failed to bind in WSL2 on 2026-11-08** — likely a Windows excluded-port range (`netsh int ipv4 show excludedportrange protocol=tcp`); check before next `docker compose up`. `source: agent-found 2026-11-08`
 
 - 🟡 **[BENIGN] `jose`/Auth.js Edge-runtime `CompressionStream` build warning** — `next build` emits a single `gate: external`
   "A Node.js API is used (CompressionStream) which is not supported in the Edge Runtime" warning from
