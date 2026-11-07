@@ -1,12 +1,18 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-11-07 (session saved, loop stopped by owner)
+**Last updated:** 2026-11-08
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
-- **LAST_DONE:** v0.2.1/v0.2.2 security releases (next RCE, zod 4) + dev admin login vaulted (ORQ-64)
-- **NEXT:** owner pastes D-36/37/38 back-port into docs/PRODUCT.md (ORQ-61); all other backlog is gated
-- **BLOCKERS:** device/tunnel/sync-cost tests need hardware or a live stack; Tauri + cloud add-on owner-gated
+- **LAST_DONE:** ORQ-61 PRODUCT.md back-port applied; ORQ-9 + ORQ-65 Nextcloud sync cost measured (R8)
+- **NEXT:** owner: ORQ-66 winnat restart + Document.size [WHAT]; rest hardware/owner-gated
+- **BLOCKERS:** device/tunnel tests need hardware/live tunnel; Tauri + cloud add-on owner-gated; dev ports blocked by Windows reservation (ORQ-66)
+
+## ⭐ NEWEST — 2026-11-08
+- **ORQ-61 applied:** D-36/37/38 back-ported into `docs/PRODUCT.md` (688906a).
+- **Nextcloud sync cost measured:** ORQ-9 single client (f9d3725) and ORQ-65 concurrent clients, both in `docs/planning/R8_NEXTCLOUD_SYNC.md`. 4 cores ≈ 3 concurrent clients, 6 for 5+; RAM is not the constraint; no delta sync.
+- **New owner items:** ORQ-66 Windows reserved ports 56440–56539 block the dev stack (`net stop winnat; net start winnat`); Document.size Int→BigInt [WHAT] in PENDING_DECISIONS.
+- **Git:** local main is ahead of origin by docs commits only. HARD HOLD, not pushed.
 
 ## ⭐ NEWEST — 2026-11-01 (Full Auto, continued) — supersedes the 2026-10-31 block's "remaining" list
 - **Security releases after v0.2.0:** a fresh `pnpm audit` found a CRITICAL **next ≤15.5.27 unauthenticated

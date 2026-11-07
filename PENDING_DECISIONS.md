@@ -10,6 +10,11 @@ Answered decisions get back-ported into `docs/PRODUCT.md` + `docs/DECISIONS_LOG.
   behaviour is already built and shipped in v0.2.0; until it's pasted, PRODUCT.md under-describes it
   (spec drift). Say "pasted" and the agent will delete the draft file and tick this. — applied by agent on owner's word 2026-11-08
 
+## 🔴 Open — owner decisions (2026-11-08)
+
+- [ ] **[WHAT] Document.size Int→BigInt** — are single uploads >2 GB expected (e.g. large CAD/BIM files or site video)? Int caps at ~2.1 GB. Yes → agent migrates Prisma + Zod (superjson handles bigint). No → keep Int, revisit on first large-file complaint. Recommendation: keep Int for v1. (TASK_QUEUE gate: owner)
+- [ ] **[WHAT] ORQ-66 Windows reserved ports** — run `net stop winnat; net start winnat` (admin PowerShell) so the dev stack can bind :56473–56483 again, or tell the agent to re-port the dev stack.
+
 ## ✅ Resolved (2026-09-06, founding session)
 
 - [x] **D-1 Kaneo usage** → AIEF locked stack; Kaneo as UI/UX + domain reference only.

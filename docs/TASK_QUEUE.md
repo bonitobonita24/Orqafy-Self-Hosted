@@ -101,6 +101,7 @@ the fix is in + a regression test where the fix is app code + gates green (typec
   (a) `scripts/audit-app.sh:284` ESLint detection misses `eslint.base.mjs` (only looks for `eslint.config.*` /
   `.eslintrc*`); (b) `audit-app.sh` reports a Trivy DB download failure as a CVE finding; (c)
   `gen-release-notes` writes a stale "Claude Opus 4.8" co-author trailer.
+  (d) Squirlnote displayId-ambiguity guard hook owed — LESSONS_GLOBAL `squirlnote.mcp.add-label-by-displayid-ambiguous-across-shared-prefix` escalated after 3rd recurrence (2026-11-08).
 
 _The two remaining below are BLOCKED — they require real hardware / a running stack / a live tunnel, none of which
 exist yet. They are NOT actionable now; they gate a later phase._
@@ -128,8 +129,8 @@ exist yet. They are NOT actionable now; they gate a later phase._
 
 ### Agent-found (Phase 4 build)
 
-- 🔴 **[follow-up] Concurrent-client sync load + whole-file re-upload cost** — ORQ-9 tested one client only; measure 3–5 concurrent nextcloudcmd clients and note that Nextcloud has no delta sync (large drawings re-upload whole). `gate: server-side` `source: agent-found 2026-11-08`
-- 🟡 **[watch] Dev-stack host ports 56473–56477 failed to bind in WSL2 on 2026-11-08** — likely a Windows excluded-port range (`netsh int ipv4 show excludedportrange protocol=tcp`); check before next `docker compose up`. `source: agent-found 2026-11-08`
+- ✅ **[follow-up] Concurrent-client sync load + whole-file re-upload cost** — DONE 2026-11-08 (ORQ-65) — 4 cores ≈ 3 concurrent clients, 6 cores for 5+; no delta sync confirmed. See R8.
+- 🔴 **[OWNER] Windows reserved TCP 56440–56539 blocks dev ports (ORQ-66)** — `netsh int ipv4 show excludedportrange protocol=tcp` shows 56440–56539 (Hyper-V/WinNAT), covering dev infra 56473–56477 + app :56483. Owner fix (admin PowerShell): `net stop winnat; net start winnat`. If it recurs, re-port dev stack outside the band (Rule 22). `gate: owner` `source: agent-found 2026-11-08`
 
 - 🟡 **[BENIGN] `jose`/Auth.js Edge-runtime `CompressionStream` build warning** — `next build` emits a single `gate: external`
   "A Node.js API is used (CompressionStream) which is not supported in the Edge Runtime" warning from

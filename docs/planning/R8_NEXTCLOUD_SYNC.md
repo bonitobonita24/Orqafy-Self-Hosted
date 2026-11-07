@@ -267,3 +267,42 @@ Acceptable.
 - Random incompressible payload; no previews/thumbnails generated; background jobs via default AJAX, not cron.
 - Concurrent clients untested (tracked in `docs/TASK_QUEUE.md`). Also not measured: Versions / Team Folders apps, virus-scan or full-text apps, `--exclude`/`--unsyncedfolders`, continuous-sync loop overhead (the D-14 one-shot caveat is untouched). A no-change scan run was not measured separately.
 - Host: WSL2, 12 vCPU, 32 GB RAM (~22.7 GB used by other projects' stacks at the end of the run); not a real desktop-as-server box.
+
+## Concurrent-client load (ORQ-65, 2026-11-08)
+
+Same throwaway setup as ORQ-9 (Nextcloud 31.0.8 + own Postgres + Valkey, `nextcloudcmd` clients, one user per client, `docker stats` sampled ~5 s). Server = nc + db + valkey. CPU% is per core (100% = 1 core).
+
+### Phase a: 3 concurrent clients, ~278 MB each (836 MB total), 7 samples
+Wall per client 33-34 s (all rc=0), aggregate ~25 MB/s.
+
+| Container | CPU mean % | CPU peak % | RAM mean MiB | RAM peak MiB |
+|---|---|---|---|---|
+| nc (apache+PHP) | 90.1 | 159.8 | 437 | 501 |
+| nc-db (postgres) | 71.1 | 133.0 | 51 | 55 |
+| nc-valkey | 9.0 | 20.0 | 4 | 4 |
+| Server total | 170 | 270 | 492 | 559 |
+
+### Phase b: 5 concurrent clients, 1240 MB total (3 x ~278 MB + 2 x ~203 MB), 8 samples
+Wall per client 35-41 s (all rc=0), aggregate ~30 MB/s.
+
+| Container | CPU mean % | CPU peak % | RAM mean MiB | RAM peak MiB |
+|---|---|---|---|---|
+| nc (apache+PHP) | 153.1 | 309.7 | 559 | 647 |
+| nc-db (postgres) | 139.3 | 197.0 | 62 | 67 |
+| nc-valkey | 15.4 | 25.4 | 4 | 4 |
+| Server total | 308 | 458 | 625 | 714 |
+
+### Phase c: whole-file re-upload
+One client, 150 MB random file, 1 byte overwritten in place (size unchanged), re-synced: **157,688,482 bytes sent in 3.8 s** (initial upload was 158,020,766 bytes in 3.4 s). The whole file went again, so there is no delta sync.
+
+### Caveats
+- Short runs (33-41 s) give only 7-8 samples per phase; peaks are coarse and may be underestimated.
+- Shared WSL2 host (12 cores / 32 GB, other projects running); clients and server compete for the same cores; loopback, no TLS. Orqafy app/worker not running.
+- Phase b used uneven sets (3 x 278 MB + 2 x 203 MB), not 5 x 200 MB.
+- No idle baseline taken in this run; growth is measured against ~455 MiB nc idle.
+- Client RAM here was much lower than ORQ-9 (peak 25 MiB in a, up to 210 MiB in b; ~300-400 files vs 1004) and sampling may have missed peaks. Do not treat it as a ceiling.
+- Phase c resource sampling was unusable (run shorter than the sample interval).
+
+### Verdict
+
+RAM is not the constraint: server RAM grew only ~35-70 MiB per extra client (peak 714 MiB at 5 clients). CPU is: server mean +~0.7 core per concurrent client, peak 4.6 cores at 5 clients. Sizing: 8 GB RAM / 4 cores covers up to ~3 concurrent syncing clients; plan 6 cores for 5+. Budget ~0.5 GB RAM per client machine during a sync run (ORQ-9 figure; ORQ-65 client RAM was lower). No delta sync: every edit to a large drawing re-uploads the whole file — relevant for Pangolin tunnel throughput (ORQ-10).

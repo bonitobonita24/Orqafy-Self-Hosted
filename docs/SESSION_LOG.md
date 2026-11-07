@@ -4,6 +4,15 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-11-08 — PRODUCT.md back-port + sync-engine sizing
+
+**In your words:** apply the D-36/37/38 back-port, then work the rest in full auto and check the Squirlnote pending lane.
+
+✅ Done — ORQ-61 back-port applied (688906a) · ORQ-9 Nextcloud resource cost measured (f9d3725) · ORQ-65 concurrent-client load measured · board updated
+⏳ Next — owner: ORQ-66 winnat restart, Document.size decision
+💬 Decisions/notes — 4 cores ≈ 3 concurrent sync clients, 6 for 5+; no delta sync; Squirlnote displayId slip on 2 commercial-Orqafy tasks caught and reverted (lesson escalated)
+⛔ Blocked — ORQ-8/30 hardware, ORQ-10 live tunnel (HARD HOLD), Tauri, cloud add-on
+
 ## 2026-11-05 — Resume scan + housekeeping
 
 **In your words:** "do it all one at a time", then "save session and stop the reboot loop"
