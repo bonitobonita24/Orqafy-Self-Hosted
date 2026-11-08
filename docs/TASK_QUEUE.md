@@ -205,6 +205,7 @@ exist yet. They are NOT actionable now; they gate a later phase._
 ## ✅ Done recently
 - ✅ **ORQ-62 CRITICAL next RCE** — next 15.5.28 + tooling overrides, released v0.2.1 (`771fc44`, CI green, 2026-10-31)
 - ✅ **ORQ-63 zod 3→4.6.7** — HIGH memory-exhaustion advisory; resolvers 5; live-verified on dev; released v0.2.2 (`e81a326`, 2026-11-01)
+- ✅ **pnpm audit 2026-11-08** — overrides kept: postcss-selector-parser ^6.1.5, minimatch ^11.0.1, glob ^14.0.2; accepted: deepmerge 4.3.1 low via expo>@expo/config (dev/tooling-only, no patch) (`0869b3c`, 2026-11-08)
 
 - ✅ **setup.ts duplicate-PermissionGroup risk** — `createFirstAdmin` now `tx.permissionGroup.upsert()`s by
   `systemKey` (mirrors `seed.ts` `seedSystemRoles()`) instead of blind `create`, so a pre-seeded DB no longer
