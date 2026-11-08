@@ -130,7 +130,6 @@ exist yet. They are NOT actionable now; they gate a later phase._
 ### Agent-found (Phase 4 build)
 
 - ✅ **[follow-up] Concurrent-client sync load + whole-file re-upload cost** — DONE 2026-11-08 (ORQ-65) — 4 cores ≈ 3 concurrent clients, 6 cores for 5+; no delta sync confirmed. See R8.
-- 🔴 **[OWNER] Windows reserved TCP 56440–56539 blocks dev ports (ORQ-66)** — `netsh int ipv4 show excludedportrange protocol=tcp` shows 56440–56539 (Hyper-V/WinNAT), covering dev infra 56473–56477 + app :56483. Owner fix (admin PowerShell): `net stop winnat; net start winnat`. If it recurs, re-port dev stack outside the band (Rule 22). `gate: owner` `source: agent-found 2026-11-08`
 
 - 🟡 **[BENIGN] `jose`/Auth.js Edge-runtime `CompressionStream` build warning** — `next build` emits a single `gate: external`
   "A Node.js API is used (CompressionStream) which is not supported in the Edge Runtime" warning from
@@ -138,7 +137,6 @@ exist yet. They are NOT actionable now; they gate a later phase._
   used for JWE `zip`-compressed tokens, which Auth.js does NOT use for its default JWT sessions. Pre-existing,
   third-party, no runtime effect. Left as-is (any suppression would be a hack into a dependency's Edge path).
   Do NOT re-investigate. `<source: agent-found 2026-09-09>`
-- 🔴 **`Document.size` Int→BigInt** if single files >2GB are expected (Prisma schema + Zod). Construction `gate: owner`
   drawings are usually well under, so Int is fine for v1 — revisit if large-file uploads surface.
   `<source: agent-found 2026-09-08>`
 - 🔴 **[mobile][BLOCKED-hardware] On-device chunk-5 verification** — the chunk-5 screens + geofence arming are `gate: external`
@@ -203,6 +201,8 @@ exist yet. They are NOT actionable now; they gate a later phase._
 - ✅ **Dev admin login — reset + vaulted (ORQ-64)** — 2026-11-01: `admin@orqafy.local` new random pw, in pb-cred vault `orqafy-self-hosted-dev` (DEV_ADMIN_EMAIL/DEV_ADMIN_PASSWORD; AIEF mapped the folder, Server-Setups `fff0c07`) + gitignored `.env.dev` for seed.ts. Agents: `pb-cred exec --only orqafy-self-hosted-dev -- <cmd>`. `source: agent-found 2026-11-01`
 
 ## ✅ Done recently
+- ✅ **ORQ-66 Windows reserved TCP 56440–56539** — range cleared by owner winnat/reboot; dev stack re-verified 2026-11-09
+- ✅ **`Document.size` Int→BigInt (ORQ-67)** — decided: keep Int for v1 (D-39, owner 2026-11-09); revisit on first >2 GB upload
 - ✅ **ORQ-62 CRITICAL next RCE** — next 15.5.28 + tooling overrides, released v0.2.1 (`771fc44`, CI green, 2026-10-31)
 - ✅ **ORQ-63 zod 3→4.6.7** — HIGH memory-exhaustion advisory; resolvers 5; live-verified on dev; released v0.2.2 (`e81a326`, 2026-11-01)
 - ✅ **pnpm audit 2026-11-08** — overrides kept: postcss-selector-parser ^6.1.5, minimatch ^11.0.1, glob ^14.0.2; accepted: deepmerge 4.3.1 low via expo>@expo/config (dev/tooling-only, no patch) (`0869b3c`, 2026-11-08)

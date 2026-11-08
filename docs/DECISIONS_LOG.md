@@ -508,3 +508,11 @@ default**.
 is pseudonymized rather than the document destroyed.
 (4) **Who can erase** — **admin-only** (`manage_users`); every user can self-export their own data.
 **Consequence:** the ORQ-57 DPA build is ratified unchanged. PRODUCT.md back-port DRAFTED (`docs/planning/PRODUCT_BACKPORT_D36-38.md`) — awaiting owner paste (Rule 1); corrected 2026-10-31, the earlier "back-ported" note was wrong.
+
+### D-39 · Document.size stays Int for v1 (owner, 2026-11-09)
+**Context:** ORQ-67. `Document.size` is a 32-bit Int, capping a single upload at ~2.1 GB. Question was whether to
+migrate Prisma + Zod to BigInt now in case of very large files (CAD/BIM, site video).
+**Decision — keep `Document.size` as Int for v1.** Construction photos and documents are far below 2 GB; the
+BigInt migration (Prisma schema + Zod, superjson handles bigint) is small and reversible later.
+**Revisit trigger:** the first reported upload over 2 GB (CAD/BIM, site video) — then migrate to BigInt.
+**Consequence:** ORQ-67 closed, no schema change. Source: owner, 2026-11-09.

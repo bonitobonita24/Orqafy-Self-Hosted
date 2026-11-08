@@ -10,10 +10,10 @@ Answered decisions get back-ported into `docs/PRODUCT.md` + `docs/DECISIONS_LOG.
   behaviour is already built and shipped in v0.2.0; until it's pasted, PRODUCT.md under-describes it
   (spec drift). Say "pasted" and the agent will delete the draft file and tick this. — applied by agent on owner's word 2026-11-08
 
-## 🔴 Open — owner decisions (2026-11-08)
+## ✅ Resolved (2026-11-09, resume session)
 
-- [ ] **[WHAT] Document.size Int→BigInt** — are single uploads >2 GB expected (e.g. large CAD/BIM files or site video)? Int caps at ~2.1 GB. Yes → agent migrates Prisma + Zod (superjson handles bigint). No → keep Int, revisit on first large-file complaint. Recommendation: keep Int for v1. (TASK_QUEUE gate: owner)
-- [ ] **[WHAT] ORQ-66 Windows reserved ports** — run `net stop winnat; net start winnat` (admin PowerShell) so the dev stack can bind :56473–56483 again, or tell the agent to re-port the dev stack.
+- [x] **[WHAT] Document.size Int→BigInt** → keep Int for v1 (D-39, 2026-11-09). — are single uploads >2 GB expected (e.g. large CAD/BIM files or site video)? Int caps at ~2.1 GB. Yes → agent migrates Prisma + Zod (superjson handles bigint). No → keep Int, revisit on first large-file complaint. Recommendation: keep Int for v1. (TASK_QUEUE gate: owner)
+- [x] **[WHAT] ORQ-66 Windows reserved ports** → reserved range cleared (netsh shows no exclusion in 56000–57000, 2026-11-09). — run `net stop winnat; net start winnat` (admin PowerShell) so the dev stack can bind :56473–56483 again, or tell the agent to re-port the dev stack.
 
 ## ✅ Resolved (2026-09-06, founding session)
 
