@@ -49,8 +49,9 @@ services:
       - orqafy_dev_net
 
   # One-shot: create the app bucket, then exit 0. Safe to re-run.
+  # Reuses the server image (it ships `mc`): minio/mc is no longer pullable from Docker Hub.
   minio-init:
-    image: minio/mc:latest
+    image: minio/minio:latest
     container_name: orqafy_dev_minio_init
     depends_on:
       minio:

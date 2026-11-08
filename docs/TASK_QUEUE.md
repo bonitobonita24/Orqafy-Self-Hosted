@@ -6,6 +6,8 @@ Not a decisions log — owner-gated `[WHAT]`s live in `PENDING_DECISIONS.md`.
 
 ## 🔴 / 🟡 Open
 
+- 🔴 **MinIO images no longer pullable — choose the S3 store for the customer Compose bundle (D-3)** — `minio/minio` + `minio/mc` (Docker Hub) and `quay.io/minio/mc` all deny pulls (2026-11-09); dev only works off a 14-month-old cached `minio/minio:latest`. A fresh machine/customer install cannot pull it. Options: build MinIO from source into our own image, a maintained third-party image (e.g. Chainguard), or switch S3 server (Garage / SeaweedFS) behind the existing storage abstraction. Done = bundle pulls cleanly on a machine with no cache + photo upload/download verified. `source: agent-found 2026-11-09` `gate: [HOW] agent, but pick before any customer install`
+
 ### Security audit fixes → release v0.1.1 (D-32, un-gated, ordered)
 
 Source: `test-artifacts/audit-2026-09-27/REPORT.md` (gitignored). One branch per fix, verified locally, merged
