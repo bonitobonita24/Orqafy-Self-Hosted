@@ -44,6 +44,9 @@ export class S3StorageAdapter implements StorageAdapter {
     this.client = new S3Client({
       region: config.region,
       forcePathStyle: config.forcePathStyle,
+      // Non-AWS servers (Garage, SeaweedFS) reject the empty-body CRC32 the presigner hoists into URLs.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       ...(config.endpoint !== undefined ? { endpoint: config.endpoint } : {}),
       ...(config.accessKeyId !== undefined && config.secretAccessKey !== undefined
         ? {
