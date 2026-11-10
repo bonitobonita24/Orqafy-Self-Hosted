@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-shot dev migration: copy all objects from MinIO to Versity S3 gateway, then verify.
 # Secrets are read from .env.dev and passed to the container by variable name only.
+# NOTE: historical helper — MinIO is no longer in the dev compose; re-using this script needs a MinIO container running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

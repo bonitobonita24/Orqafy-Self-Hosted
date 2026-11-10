@@ -59,7 +59,7 @@ stack:                                # D-1 locked AIEF stack (informational; fr
   db: postgres
   cache: valkey
   queue: bullmq
-  storage: minio                      # → S3-compatible; NAS/NFS or local-disk, same code path (R-2)
+  storage: versity-s3                      # → S3-compatible; NAS/NFS or local-disk, same code path (R-2)
   ui: shadcn                          # + Kibo UI (kanban/Gantt/dropzone) + Leaflet/OSM (D-22, D-23)
   language: typescript                # D-8
 
@@ -87,6 +87,6 @@ environments:
 ports:
   dev:                                # Rule-22 non-standard, GENERATED at Phase 3 P0.5 (§6) — do not hardcode
     base: 56473                       # Rule-22 random base, GENERATED at P0.5 — locked (do not regenerate)
-    # Derived (base+offset): postgres 56473 · pgbouncer 56474 · valkey 56475 · minio 56476 ·
-    # minio_console 56477 · pgadmin 56478 · mailhog_smtp 56479 · mailhog_ui 56480 · app 56483.
+    # Derived (base+offset): postgres 56473 · pgbouncer 56474 · valkey 56475 · s3 56481 ·
+    # pgadmin 56478 · mailhog_smtp 56479 · mailhog_ui 56480 · app 56483.
     # Values mirrored in .env.dev (gitignored). Regenerating invalidates running containers.

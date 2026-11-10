@@ -11,12 +11,12 @@ come from the gitignored `.env.dev` — never hardcode them.
 | File | Tier | Services |
 |------|------|----------|
 | `docker-compose.db.yml` | database | `postgres` (+ named volume, healthcheck), `pgbouncer` |
-| `docker-compose.infra.yml` | infra | `valkey`, `minio` (+ console + `minio-init` bucket), `mailhog`, `pgadmin` |
+| `docker-compose.infra.yml` | infra | `valkey`, `s3` (Versity S3 gateway, bucket created on start), `mailhog`, `pgadmin` |
 | `docker-compose.app.yml` | application | `app` (@orqafy/web, Next.js dev), `worker` (@orqafy/jobs, BullMQ) |
 | `Dockerfile.app` / `Dockerfile.worker` | build | dev images built from source (`dev_build:true`) |
 | `pgadmin/servers.json` | config | pre-wired pgAdmin connections (host `orqafy_dev_postgres`) |
 
-Named volumes: `orqafy_dev_pgdata`, `orqafy_dev_valkey`, `orqafy_dev_minio`,
+Named volumes: `orqafy_dev_pgdata`, `orqafy_dev_valkey`, `orqafy_dev_s3`,
 `orqafy_dev_pgadmin`. Shared network: `orqafy_dev_net`.
 
 ## Run
@@ -42,8 +42,8 @@ bash deploy/compose/start.sh dev down -v            # drops volumes — careful
 
 ## Ports (from `.env.dev`)
 
-postgres `56473` · pgbouncer `56474` · valkey `56475` · minio `56476` ·
-minio-console `56477` · pgadmin `56478` · mailhog-smtp `56479` ·
+postgres `56473` · pgbouncer `56474` · valkey `56475` · s3 `56481` ·
+pgadmin `56478` · mailhog-smtp `56479` ·
 mailhog-ui `56480` · app `56483`.
 
 ## Notes

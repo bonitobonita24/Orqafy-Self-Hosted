@@ -12,7 +12,7 @@
 #   bash deploy/compose/start.sh dev down -v          # stop + drop data (careful)
 #   bash deploy/compose/start.sh dev ps | logs -f app
 #
-# Bring up ONLY the infra tier (postgres+pgbouncer+valkey+minio+mailhog+pgadmin),
+# Bring up ONLY the infra tier (postgres+pgbouncer+valkey+s3+mailhog+pgadmin),
 # e.g. to run the web app on the host via `pnpm --filter @orqafy/web dev`:
 #   bash deploy/compose/start.sh dev --infra-only up -d
 set -euo pipefail
