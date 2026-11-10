@@ -516,3 +516,23 @@ migrate Prisma + Zod to BigInt now in case of very large files (CAD/BIM, site vi
 BigInt migration (Prisma schema + Zod, superjson handles bigint) is small and reversible later.
 **Revisit trigger:** the first reported upload over 2 GB (CAD/BIM, site video) — then migrate to BigInt.
 **Consequence:** ORQ-67 closed, no schema change. Source: owner, 2026-11-09.
+
+### D-40 · Self-hosted object store = Versity S3 Gateway (posix), MinIO retired (owner go 2026-11-09)
+**Context:** ORQ-68. `minio/minio` and `minio/mc` are no longer pullable (Docker Hub pull denied, quay.io 401,
+bitnami gone); dev ran only from a 14-month-old cached image, so a fresh host or a customer Compose bundle (D-3)
+could not start. Candidates were pull-tested anonymously and probed live against the exact S3 surface the app
+uses (Put/Get/Head/Delete/ListObjectsV2 + presigned PUT/GET), default SDK checksums vs `WHEN_REQUIRED`.
+Plan + comparison table: `docs/plans/ORQ-68-s3-store.md`.
+**Decision — Versity S3 Gateway, `posix` backend, pinned `versity/versitygw:v1.10.0`** (Apache-2.0, 117 MB, ~38 MiB
+idle, 15/15 probe with default SDK settings). Objects are plain files on a POSIX dir, so the NAS NFS mount can be
+the bucket (R-2); `--sidecar` covers filesystems without xattrs. Bucket bootstrap = `mkdir` in the entrypoint, no
+init container. MinIO removed from dev compose.
+**Fallback:** Garage `dxflrs/garage:v2.5.0` (AGPL-3.0, ~9 MiB; needs the `WHEN_REQUIRED` checksum fix, already in).
+**Not chosen:** Silo (MinIO fork, single maintainer, "no SLA") is a stopgap only, never the bundle default;
+Chainguard MinIO has no pinnable free tag; RustFS is young; SeaweedFS heavy.
+**Unaffected:** Cloudflare R2 (D-27) uses the same `S3StorageAdapter` code path.
+**Consequence:** SDK `requestChecksumCalculation/responseChecksumValidation: 'WHEN_REQUIRED'` (W1); dev compose
+switched (W4a); data migrated with rclone, 4/4 objects, 0 differences. Old `orqafy_dev_minio` volumes kept for
+rollback. Open: NFS behaviour test on the NAS (plan R2), PRODUCT.md wording (human-owned), customer object console
+(rec: none), NOTICE attribution (rec: NOTICE only). Source: owner, 2026-11-09.
+
