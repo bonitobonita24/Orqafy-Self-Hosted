@@ -64,6 +64,35 @@ services:
     networks:
       - orqafy_dev_net
 
+  # Versity S3 Gateway (posix backend) — ORQ-68 MinIO replacement, running ALONGSIDE
+  # minio until cutover. Objects are plain files under /data/objects/<bucket>;
+  # metadata lives in the /data/meta sidecar (works on FS without xattrs, e.g. NFS).
+  # Bucket bootstrap = mkdir of the bucket dir (no init container).
+  # Flags: https://github.com/versity/versitygw (posix --sidecar, --health, ROOT_ACCESS_KEY/ROOT_SECRET_KEY).
+  s3:
+    image: versity/versitygw:v1.10.0
+    container_name: orqafy_dev_s3
+    restart: "no"
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - mkdir -p /data/objects/$${S3_BUCKET} /data/meta && exec /usr/local/bin/versitygw --health /health --port :7070 posix --sidecar /data/meta /data/objects
+    ports:
+      - "127.0.0.1:${S3_PORT}:7070" # S3 API (Versity)
+    volumes:
+      - orqafy_dev_s3:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7070/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - orqafy_dev_net
+
   mailhog:
     image: mailhog/mailhog:latest
     container_name: orqafy_dev_mailhog
@@ -104,6 +133,8 @@ volumes:
     name: orqafy_dev_valkey
   orqafy_dev_minio:
     name: orqafy_dev_minio
+  orqafy_dev_s3:
+    name: orqafy_dev_s3
   orqafy_dev_pgadmin:
     name: orqafy_dev_pgadmin
 
