@@ -147,6 +147,28 @@ export function createProcessors(deps: JobDeps): ProcessorMap {
   };
 }
 
+type JobLike = { id?: string | undefined; attemptsMade?: number | undefined } | undefined;
+type EventSource = {
+  on(event: 'failed', cb: (job: JobLike, err: Error) => void): unknown;
+  on(event: 'error', cb: (err: Error) => void): unknown;
+};
+
+/** Log failed jobs and worker-level errors (BullMQ is silent by default). */
+export function attachWorkerLogging(
+  worker: EventSource,
+  queueName: string,
+  log: (line: string) => void = console.error,
+): void {
+  worker.on('failed', (job, err) => {
+    log(
+      `[jobs] job failed queue=${queueName} id=${job?.id ?? 'unknown'} attempt=${job?.attemptsMade ?? 'unknown'} error=${err.message}\n${err.stack ?? ''}`,
+    );
+  });
+  worker.on('error', (err) => {
+    log(`[jobs] worker error queue=${queueName} error=${err.message}\n${err.stack ?? ''}`);
+  });
+}
+
 /**
  * Start every worker against a shared connection. Returns the registry so the
  * host process can await graceful shutdown via {@link closeWorkers}.
@@ -157,10 +179,15 @@ export function createWorkers(
 ): WorkerRegistry {
   const make = <K extends QueueKey>(
     key: K,
-  ): Worker<JobTypeMap[K]['data'], JobTypeMap[K]['result']> =>
-    new Worker<JobTypeMap[K]['data'], JobTypeMap[K]['result']>(QUEUE_NAMES[key], processors[key], {
-      connection,
-    });
+  ): Worker<JobTypeMap[K]['data'], JobTypeMap[K]['result']> => {
+    const worker = new Worker<JobTypeMap[K]['data'], JobTypeMap[K]['result']>(
+      QUEUE_NAMES[key],
+      processors[key],
+      { connection },
+    );
+    attachWorkerLogging(worker, QUEUE_NAMES[key]);
+    return worker;
+  };
 
   return {
     ocr: make('ocr'),
