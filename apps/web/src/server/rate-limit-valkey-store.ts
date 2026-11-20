@@ -82,11 +82,14 @@ export function createValkeyStoreFromClient(client: MinimalRedisClient): RateLim
 export function createValkeyStore(url: string): RateLimitStore {
   const client = new Redis(url, {
     lazyConnect: true,
-    // Fail fast rather than buffering requests indefinitely while Valkey is
-    // unreachable — a stuck retry queue would delay login responses instead
-    // of promptly falling back to the in-memory store.
+    // Keep the offline queue ON: with lazyConnect the first command triggers
+    // the connection, and with enableOfflineQueue:false ioredis rejects that
+    // very command ("Stream isn't writeable ...") before the socket is up,
+    // making a healthy stack fall back to in-memory limiting. Bounded wait
+    // instead: a genuinely down Valkey fails the command after one retry or
+    // 2s, so withMemoryFallback still degrades promptly.
     maxRetriesPerRequest: 1,
-    enableOfflineQueue: false,
+    commandTimeout: 2000,
   });
   // ioredis requires an 'error' listener once any command has been issued, or
   // an unhandled connection error crashes the process — this logs instead.
