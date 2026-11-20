@@ -533,6 +533,6 @@ Chainguard MinIO has no pinnable free tag; RustFS is young; SeaweedFS heavy.
 **Unaffected:** Cloudflare R2 (D-27) uses the same `S3StorageAdapter` code path.
 **Consequence:** SDK `requestChecksumCalculation/responseChecksumValidation: 'WHEN_REQUIRED'` (W1); dev compose
 switched (W4a); data migrated with rclone, 4/4 objects, 0 differences. Old `orqafy_dev_minio` volumes kept for
-rollback. Open: NFS behaviour test on the NAS (plan R2), PRODUCT.md wording (human-owned), customer object console
-(rec: none), NOTICE attribution (rec: NOTICE only). Source: owner, 2026-11-09.
+rollback. Open: NFS behaviour test on the NAS (plan R2). Resolved by owner 2026-11-21: PRODUCT.md wording applied,
+customer object console (decided: none shipped), NOTICE attribution (decided: NOTICE file only). Source: owner, 2026-11-09.
 
