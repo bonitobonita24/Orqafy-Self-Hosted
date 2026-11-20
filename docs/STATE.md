@@ -1,12 +1,19 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-11-08
+**Last updated:** 2026-11-21
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
-- **LAST_DONE:** ORQ-61 PRODUCT.md back-port applied; ORQ-9 + ORQ-65 Nextcloud sync cost measured (R8)
-- **NEXT:** owner: ORQ-66 winnat restart + Document.size [WHAT]; rest hardware/owner-gated
-- **BLOCKERS:** device/tunnel tests need hardware/live tunnel; Tauri + cloud add-on owner-gated; dev ports blocked by Windows reservation (ORQ-66)
+- **LAST_DONE:** ORQ-68 W1–W4b + W6 on `feat/orq-68-s3-store` (Versity S3 replaces MinIO; local, unmerged)
+- **NEXT:** finish ORQ-68 W5 + agent-found bugs (worker failure logging, rate-limit Valkey fallback, OCR e2e on Versity, dev DB residue, rotate dev OCR secret); owner [WHAT]s for ORQ-68
+- **BLOCKERS:** device/tunnel tests need hardware/live tunnel; Tauri + cloud add-on owner-gated; ORQ-68 merge waits on owner [WHAT]s
+
+## ⭐ NEWEST — 2026-11-21
+- ORQ-66 + ORQ-67 already closed 2026-11-09 (D-39); the 11-08 handoff was stale.
+- 🔨 In flight (unverified): worker dispatched to fix worker job-failure logging (`fix/worker-job-failure-logging`) and rate-limit Valkey offline-queue fallback (`fix/rate-limit-valkey-offline-queue`), both off `main`, in worktrees `../orq-wt-*`. Check results before trusting.
+- ⏳ Needs dev stack (currently DOWN; asked owner whether to start it): OCR e2e on Versity, delete W4b residue rows, rotate dev `OCR_SHARED_SECRET`, re-pull valkey/postgres images (W5).
+- 💬 Owner [WHAT]s (ORQ-68): PRODUCT.md MinIO wording; customer object console (rec: no); Versity NOTICE attribution (rec: NOTICE only).
+- Git: on `feat/orq-68-s3-store`, nothing pushed (HARD HOLD).
 
 ## ⭐ NEWEST — 2026-11-08
 - **ORQ-61 applied:** D-36/37/38 back-ported into `docs/PRODUCT.md` (688906a).
