@@ -4,11 +4,17 @@
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
-- **LAST_DONE:** ORQ-68 W1–W4b + W6 on `feat/orq-68-s3-store` (Versity S3 replaces MinIO; local, unmerged)
-- **NEXT:** finish ORQ-68 W5 + agent-found bugs (worker failure logging, rate-limit Valkey fallback, OCR e2e on Versity, dev DB residue, rotate dev OCR secret); owner [WHAT]s for ORQ-68
-- **BLOCKERS:** device/tunnel tests need hardware/live tunnel; Tauri + cloud add-on owner-gated; ORQ-68 merge waits on owner [WHAT]s
+- **LAST_DONE:** ORQ-68 (Versity S3 replaces MinIO, D-40) + worker-logging + rate-limit Valkey fixes merged to local main `b66b415`
+- **NEXT:** owner call — push main to staging / cut a release (29 commits ahead of origin); ORQ-68 NFS-on-NAS test needs owner hardware
+- **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 
-## ⭐ NEWEST — 2026-11-21
+## ⭐ NEWEST — 2026-11-21 (later) — supersedes the block below
+- Verified against git: `fix/worker-job-failure-logging` (697d2ef), `fix/rate-limit-valkey-offline-queue` (89a6fa6) and `feat/orq-68-s3-store` (8855bf2) are all merged into local main. ORQ-68 owner [WHAT]s were answered (53a8392). OCR e2e on Versity, W4b residue cleanup and dev OCR secret rotation are ✅ in TASK_QUEUE.
+- Leftover worktrees for the merged branches removed (branches kept).
+- Open: ORQ-68 NFS-on-NAS test (owner hardware) · `[watch]` worker `EAI_AGAIN valkey` on next restart · everything else gated.
+- Git: main 29 ahead of origin, nothing pushed (HARD HOLD). Dev stack DOWN.
+
+## 2026-11-21 (earlier — stale, kept for history)
 - ORQ-66 + ORQ-67 already closed 2026-11-09 (D-39); the 11-08 handoff was stale.
 - 🔨 In flight (unverified): worker dispatched to fix worker job-failure logging (`fix/worker-job-failure-logging`) and rate-limit Valkey offline-queue fallback (`fix/rate-limit-valkey-offline-queue`), both off `main`, in worktrees `../orq-wt-*`. Check results before trusting.
 - ⏳ Needs dev stack (currently DOWN; asked owner whether to start it): OCR e2e on Versity, delete W4b residue rows, rotate dev `OCR_SHARED_SECRET`, re-pull valkey/postgres images (W5).
