@@ -47,7 +47,7 @@ milestones)
 - **UI:** shadcn/ui + Kibo UI (kanban / Gantt / dropzone) · Leaflet + OpenStreetMap
 - **Data:** PostgreSQL (via PgBouncer) · Prisma ORM
 - **Async / cache:** Valkey · BullMQ workers
-- **Object storage:** MinIO (S3-compatible — also plain local disk or a NAS/NFS mount, same code path)
+- **Object storage:** Versity S3 gateway (S3-compatible — also plain local disk or a NAS/NFS mount, same code path)
 - **Mobile / desktop (later waves):** Expo / React Native · Tauri (Rust sidecar)
 
 A single-company install: there is **no** multi-tenant model and no built-in billing.
@@ -66,7 +66,7 @@ git clone <your-fork-or-clone-url> orqafy && cd orqafy
 cp .env.example .env.dev
 $EDITOR .env.dev
 
-# 3. Bring up the full dev stack (Postgres + PgBouncer, Valkey, MinIO, MailHog,
+# 3. Bring up the full dev stack (Postgres + PgBouncer, Valkey, Versity S3, MailHog,
 #    pgAdmin, the web app, and the worker). Rebuild the app AND worker together.
 bash deploy/compose/start.sh dev up -d --build
 

@@ -341,3 +341,20 @@ shaped the way it is.
 build; the existence of any hidden S3 *server* endpoint; MinIO's current supported stance on
 network-filesystem backends. None of these are load-bearing for the primary recommendation, and each has a
 test in §7.
+
+---
+
+## Addendum 2026-11-10 — object store is now Versity S3 Gateway (ORQ-68 / D-40)
+
+MinIO is retired (images no longer pullable). Where this document says "MinIO on the host over an NFS mount",
+read: **Versity S3 Gateway (`versity/versitygw`, `posix` backend) with the NAS mount as its posix root.**
+- The NAS NFS mount *is* the bucket root: objects are ordinary files under `<root>/<bucket>/`; the bucket is created
+  by `mkdir` at container start.
+- For an NFS export without xattr support, run with `--sidecar <dir>` so Content-Type/user metadata live in a
+  sidecar directory instead of extended attributes.
+- The "MinIO's stance on network-filesystem backends" caveat above no longer applies; a POSIX gateway is the
+  intended use of Versity.
+- **Still owed (plan risk R2):** a hardware test on the UGREEN NAS covering xattrs vs `--sidecar`, rename
+  atomicity, permissions/root-squash, and put/get/delete through the app on the real mount. Not yet run.
+- Details: `docs/DECISIONS_LOG.md` D-40, `docs/plans/ORQ-68-s3-store.md`.
+

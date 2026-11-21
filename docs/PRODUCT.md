@@ -205,9 +205,9 @@ a possible future feature, not v1 behaviour.
 
 ## Conditional Features
 
-- **File Uploads:** yes — documents, drawings, site photos. Storage via MinIO → S3-compatible; on a
-  NAS-backed install, MinIO runs on the host over an NFS mount (R-2), with a local-disk fallback; same
-  code path either way.
+- **File Uploads:** yes — documents, drawings, site photos. Storage via an S3-compatible store (Versity S3 Gateway, D-40); on a
+  NAS-backed install, the Versity gateway's posix backend sits on the NFS mount (R-2), with a local-disk fallback; same
+  code path either way. No object-store web console is shipped to customers.
 - **Background Jobs (Valkey + BullMQ):** OCR + document matching, file-sync orchestration, notification
   dispatch, scheduled reminders, progress roll-ups.
 - **Realtime:** **web = real-time** (kanban board + notifications update live via websocket);
@@ -243,7 +243,7 @@ a possible future feature, not v1 behaviour.
 ## Infrastructure Notes
 
 - **Install form:** Docker Compose bundle, desktop-as-server, single machine (D-3). Services: Next.js
-  app, Postgres, Valkey, BullMQ worker, MinIO, Nextcloud, OCR sidecar (black-box container), optional
+  app, Postgres, Valkey, BullMQ worker, S3-compatible store (Versity S3 Gateway), Nextcloud, OCR sidecar (black-box container), optional
   Ollama (document-AI v1.x/v2).
 - **Deployment mode:** **LAN-first, no domain required for v1.** Remote access is an **optional add-on**
   (D-15): Pangolin CE reverse tunnel on a **dedicated** small VPS (never the firm's app box), with
@@ -327,7 +327,7 @@ size**.
 
 - **Backend: Cloudflare R2** — chosen over AWS S3, decisively cheaper for this egress-heavy workload (R2
   charges **$0 egress**; S3's ~$0.09/GB egress dominates the bill for a firm repeatedly viewing/downloading
-  photos + drawings). Full analysis: `docs/planning/R9_CLOUD_STORAGE_PRICING.md`. The existing MinIO→S3
+  photos + drawings). Full analysis: `docs/planning/R9_CLOUD_STORAGE_PRICING.md`. The existing S3-adapter
   storage abstraction (R-2) makes the cloud backend the **same code path**.
 - **Tiers (USD/mo, ratified 2026-09-08):** Starter 25 GB $3 · Team 100 GB $6 · Business 250 GB $12 ·
   Pro 500 GB $19 · Scale 1 TB $35 · Max 2 TB $60. **Unlimited viewing/downloads** (R2 egress is free);

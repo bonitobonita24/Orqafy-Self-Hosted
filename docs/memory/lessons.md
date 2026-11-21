@@ -35,3 +35,23 @@
   (check-public-assets.sh, install-git-hooks.sh) STAY tracked. Guard: bash scripts/check-public-assets.sh
   --tracked (CI/pre-push) + --staged (pre-commit). Run --tracked green after any framework sync.
 # ---
+
+## 2026-11-10 — 🔴 aws-sdk-js-v3 >=3.729 presigned PUT hoists an empty-body CRC32 -> InvalidDigest on Garage/SeaweedFS
+- Type:      🔴 gotcha
+- Phase:     ORQ-68 object-store swap
+- Files:     packages/storage/src/s3-adapter.ts, packages/storage/src/s3-adapter.contract.test.ts
+- Concepts:  s3, aws-sdk, checksum, presigned-url, garage, seaweedfs, r2
+- Narrative: Default SDK flexible checksums add `x-amz-checksum-crc32` of an EMPTY body to a presigned PUT; Garage
+  and SeaweedFS reject it with `InvalidDigest` (MinIO/Versity tolerate it). Fix: construct S3Client with
+  `requestChecksumCalculation: 'WHEN_REQUIRED'` and `responseChecksumValidation: 'WHEN_REQUIRED'` (commit 6f471ce;
+  Garage 12/14 -> 14/14 probe, live contract 30/30). Keeps R2 and any other backend working.
+
+## 2026-11-10 — 🔴 minio/minio and minio/mc no longer pullable from Docker Hub (2026)
+- Type:      🔴 gotcha
+- Phase:     ORQ-68 object-store swap
+- Files:     deploy/compose/dev/docker-compose.infra.yml
+- Concepts:  minio, docker-hub, supply-chain, customer-bundle
+- Narrative: `minio/minio`, `minio/mc` -> "pull access denied"; `quay.io/minio/minio` 401; `bitnami/minio` gone.
+  Dev only worked from a stale local cache. Never depend on them in a shipped bundle; probe a candidate with an
+  empty `DOCKER_CONFIG` (anonymous pull) before choosing. Replacement: Versity S3 Gateway (D-40).
+

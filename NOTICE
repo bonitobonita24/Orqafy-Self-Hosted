@@ -1,0 +1,12 @@
+Orqafy Self-Hosted
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0); see LICENSE.
+
+THIRD-PARTY COMPONENTS
+
+Versity S3 Gateway (versitygw)
+  Project:   https://github.com/versity/versitygw
+  Copyright: Versity Software
+  License:   Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+  Use:       Run as an unmodified container image to provide the S3-compatible
+             object store (posix backend). It is not modified or redistributed
+             as source by this project.

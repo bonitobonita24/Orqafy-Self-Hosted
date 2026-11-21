@@ -2,6 +2,19 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-11-10 — Self-hosted object store: MinIO -> Versity S3 Gateway (ORQ-68, D-40) [CLAUDE_CODE]
+- **[FEATURE]** Replaced MinIO (images no longer pullable) with `versity/versitygw:v1.10.0` (posix, `--sidecar`,
+  bucket via entrypoint `mkdir`, no init container). W1 `6f471ce` S3Client `requestChecksumCalculation/
+  responseChecksumValidation: 'WHEN_REQUIRED'` + live contract test (Garage presigned PUT InvalidDigest before,
+  30/30 after). W2 `41d544e` `s3` service, live contract 30/30. W3 `79285ae` rclone 1.76.0 migration 4/4 objects,
+  `rclone check` 0 differences, helper `tools/migrate-minio-to-s3.sh`. W4a `7ed3d77` app+worker -> `http://s3:7070`,
+  minio/minio-init removed from dev compose; web 314/314, jobs 25/25, typecheck 10/10, lint 10/10, /login 200,
+  dev-freshness FRESH; old `orqafy_dev_minio` volumes kept for rollback.
+- **[VERIFY]** W4b real-app browser: pre-migration document download sha256 match; new document upload/download
+  (sha256 match)/delete (object gone, 404); photo upload via `/api/photos` + view sha256 match; worker GetObject
+  from Versity 200. OCR text extraction NOT proven (ocr profile off). W5 clean-host pull: see PM verification.
+- **[DOCS]** D-40, R2_NAS_STORAGE addendum, lessons, TASK_QUEUE. Branch `feat/orq-68-s3-store`, local only.
+
 ## 2026-09-09 — Document OCR + doc-matching pipeline (D-13 thin slice) [CLAUDE_CODE]
 - **[FEATURE]** Implemented the real `ocr` + `document-matching` BullMQ processors in `@orqafy/jobs`
   (were no-op stubs). `ocr` processor: `storage.getObject` → POST to an offline OCR HTTP sidecar →

@@ -1,4 +1,4 @@
-# Orqafy Self-Hosted — dev infra tier (Valkey, MinIO + console, MailHog, pgAdmin).
+# Orqafy Self-Hosted — dev infra tier (Valkey, Versity S3 gateway, MailHog, pgAdmin).
 # Phase 4 Part 7. Dev only, HARD HOLD. Rule-22 ports from .env.dev.
 # The named network/volumes are declared in docker-compose.db.yml (external here).
 # M-4 hardening: published ports bind to 127.0.0.1 only — dev tooling is
@@ -27,41 +27,31 @@ services:
     networks:
       - orqafy_dev_net
 
-  minio:
-    image: minio/minio:latest
-    container_name: orqafy_dev_minio
+  # Versity S3 Gateway (posix backend) — ORQ-68 object store (replaced MinIO). Objects are plain files under /data/objects/<bucket>;
+  # metadata lives in the /data/meta sidecar (works on FS without xattrs, e.g. NFS).
+  # Bucket bootstrap = mkdir of the bucket dir (no init container).
+  # Flags: https://github.com/versity/versitygw (posix --sidecar, --health, ROOT_ACCESS_KEY/ROOT_SECRET_KEY).
+  s3:
+    image: versity/versitygw:v1.10.0
+    container_name: orqafy_dev_s3
     restart: "no"
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - mkdir -p /data/objects/$${S3_BUCKET} /data/meta && exec /usr/local/bin/versitygw --health /health --port :7070 posix --sidecar /data/meta /data/objects
     ports:
-      - "127.0.0.1:${MINIO_PORT}:9000" # S3 API
-      - "127.0.0.1:${MINIO_CONSOLE_PORT}:9001" # web console
+      - "127.0.0.1:${S3_PORT}:7070" # S3 API (Versity)
     volumes:
-      - orqafy_dev_minio:/data
+      - orqafy_dev_s3:/data
     healthcheck:
-      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7070/health || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20
-    networks:
-      - orqafy_dev_net
-
-  # One-shot: create the app bucket, then exit 0. Safe to re-run.
-  # Reuses the server image (it ships `mc`): minio/mc is no longer pullable from Docker Hub.
-  minio-init:
-    image: minio/minio:latest
-    container_name: orqafy_dev_minio_init
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD} &&
-      mc mb --ignore-existing local/${S3_BUCKET} &&
-      echo 'bucket ${S3_BUCKET} ready'
-      "
     networks:
       - orqafy_dev_net
 
@@ -103,8 +93,8 @@ services:
 volumes:
   orqafy_dev_valkey:
     name: orqafy_dev_valkey
-  orqafy_dev_minio:
-    name: orqafy_dev_minio
+  orqafy_dev_s3:
+    name: orqafy_dev_s3
   orqafy_dev_pgadmin:
     name: orqafy_dev_pgadmin
 
