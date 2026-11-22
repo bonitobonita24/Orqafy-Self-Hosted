@@ -4,6 +4,47 @@ All notable changes per release. A version is assigned at each push/merge to `ma
 entries are auto-derived from Conventional-Commit types. See
 `~/.claude/rules/release-changelog-discipline.md`.
 
+## v0.3.0 — 2026-11-22
+
+### [FEATURE]
+- switch object storage to Versity S3 gateway, drop MinIO (`7ed3d77`)
+- add Versity S3 gateway service alongside MinIO (`41d544e`)
+
+### [FIXED]
+- keep ioredis offline queue on for rate-limit Valkey client (`f981ab8`)
+- log failed jobs and worker errors for every queue (`0f79cb5`)
+- send S3 checksums only when required + live contract test (`6f471ce`)
+- run minio-init on the minio server image (`25f506f`)
+- override postcss-selector-parser, minimatch, glob to patched versions (`0869b3c`)
+
+### [DOCS]
+- save for WSL restart — v0.3.0 still awaiting version OK (`a7a7812`)
+- save for WSL restart — v0.3.0 release awaiting version OK (`b314b71`)
+- correct stale 2026-11-21 handoff — fixes + ORQ-68 already merged (`b0dce2e`)
+- ORQ-68 merged to main (`b66b415`)
+- ORQ-68 W5 pulls + follow-ups verified live (`4edf3fc`)
+- apply owner decisions — PRODUCT.md Versity wording, NOTICE, D-40 (`53a8392`)
+- worker-logging + rate-limit fixes on branches (`07007dc`)
+- 2026-11-21 quick save — ORQ-68 status, in-flight bug fixes (`fd1ca5d`)
+- ORQ-68 W5 results (`03fdd07`)
+- D-40 Versity object store, NAS addendum, lessons, queue (`7aa4fca`)
+- ORQ-68 S3 store replacement plan (`08f98ff`)
+- ORQ-67 keep Document.size Int (D-39); ORQ-66 resolved (`62ae970`)
+- record pnpm audit 2026-11-08 (`6e52aa6`)
+- record ORQ-65 concurrent sync load + 2026-11-08 session save (`499ae87`)
+- record Nextcloud sync resource-cost measurement (ORQ-9) (`f9d3725`)
+- back-port D-36/37/38 into PRODUCT.md (ORQ-61) (`688906a`)
+- 2026-11-05 save — board cleanup, branch prune, loop stopped by owner (`ed5ed39`)
+- add structured PHASE/LAST_DONE/NEXT/BLOCKERS fields for sync-context (`84ac52c`)
+- 2026-11-01 save — ORQ-64 vaulted, loop stopped by owner (`8035189`)
+- dev admin login vaulted via pb-cred (ORQ-64) (`3f2f607`)
+- dev admin login reset + stored in .env.dev (ORQ-64) (`c0739dc`)
+- 2026-11-01 — v0.2.1/v0.2.2 security releases, ORQ-64 (`175d6fb`)
+
+### [CHORE]
+- minio→s3 migration helper (`79285ae`)
+
+
 ## v0.2.2 — 2026-11-01
 
 ### [FIXED]
