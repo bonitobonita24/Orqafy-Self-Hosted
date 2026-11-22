@@ -1,10 +1,10 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-11-21
+**Last updated:** 2026-11-22
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
-- **LAST_DONE:** ORQ-68 (Versity S3 replaces MinIO, D-40) + worker-logging + rate-limit Valkey fixes merged to local main `b66b415`
+- **LAST_DONE:** ORQ-68 (Versity S3, D-40) + worker-logging + rate-limit Valkey fixes on local main; 2026-11-22 gates re-confirmed green, saved for WSL restart
 - **NEXT:** release v0.3.0 — owner said "push to staging"; awaiting version OK, then gen-release-notes --apply + push --follow-tags + confirm CI (pre-checks green 2026-11-21); ORQ-68 NFS-on-NAS test needs owner hardware
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 

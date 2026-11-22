@@ -4,6 +4,14 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-11-22 — v0.3.0 release, waiting on version OK
+
+**In your words:** resume after the WSL restart and finish the "push to staging" release.
+
+✅ Done — state checked against git (main 31 ahead, clean); gates 28/28 green (turbo cache, no code change)
+⏳ Next — owner OKs v0.3.0 → gen-release-notes --apply → push main + tag → confirm CI
+💬 Saved again for another WSL restart (.wslconfig memory change); nothing pushed (HARD HOLD)
+
 ## 2026-11-08 — PRODUCT.md back-port + sync-engine sizing
 
 **In your words:** apply the D-36/37/38 back-port, then work the rest in full auto and check the Squirlnote pending lane.
