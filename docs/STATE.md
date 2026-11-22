@@ -3,12 +3,18 @@
 **Last updated:** 2026-11-22
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
-- **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.2.2 released
-- **LAST_DONE:** ORQ-68 (Versity S3, D-40) + worker-logging + rate-limit Valkey fixes on local main; 2026-11-22 gates re-confirmed green, saved for WSL restart
-- **NEXT:** release v0.3.0 — owner said "push to staging"; awaiting version OK, then gen-release-notes --apply + push --follow-tags + confirm CI (pre-checks green 2026-11-21); ORQ-68 NFS-on-NAS test needs owner hardware
+- **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.3.0 released
+- **LAST_DONE:** v0.3.0 released 2026-11-22 (ORQ-68 Versity S3 + worker-logging + rate-limit fixes), pushed, CI green
+- **NEXT:** ORQ-68 NFS-on-NAS test (owner hardware); [watch] worker EAI_AGAIN valkey on next dev-stack start; all else gated
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 
-## ⭐ NEWEST — 2026-11-21 (later) — supersedes the block below
+## ⭐ NEWEST — 2026-11-22
+- **v0.3.0 released:** release commit `fadab16` (tag v0.3.0) pushed to origin/main; GitHub CI run 44990553238 "Verify (lint · typecheck · test · build)" = success. Local gates 28/28 green uncached after version sync.
+- Contents: ORQ-68 Versity S3 replaces MinIO (D-40), worker job-failure logging fix, rate-limit Valkey offline-queue fix.
+- Repo has no deploy pipeline; push = release + CI only.
+- Open: ORQ-68 NFS-on-NAS test (owner hardware) · `[watch]` worker `EAI_AGAIN valkey` on next dev-stack start · everything else gated.
+
+## 2026-11-21 (later) — supersedes the block below
 - Verified against git: `fix/worker-job-failure-logging` (697d2ef), `fix/rate-limit-valkey-offline-queue` (89a6fa6) and `feat/orq-68-s3-store` (8855bf2) are all merged into local main. ORQ-68 owner [WHAT]s were answered (53a8392). OCR e2e on Versity, W4b residue cleanup and dev OCR secret rotation are ✅ in TASK_QUEUE.
 - Leftover worktrees for the merged branches removed (branches kept).
 - Open: ORQ-68 NFS-on-NAS test (owner hardware) · `[watch]` worker `EAI_AGAIN valkey` on next restart · everything else gated.

@@ -4,6 +4,14 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-11-22 — v0.3.0 release
+
+**In your words:** finish the "push to staging" release; version OK'd as v0.3.0.
+
+✅ Done — gates 28/28 (fresh, after version sync); CHANGELOG + version sync + tag v0.3.0 (`fadab16`); pushed main + tag; GitHub CI green (run 44990553238).
+⏳ Next — ORQ-68 NFS-on-NAS test (owner hardware); watch worker EAI_AGAIN valkey on next stack start.
+💬 Notes — no deploy pipeline in this repo; push = release + CI only.
+
 ## 2026-11-22 — v0.3.0 release, waiting on version OK
 
 **In your words:** resume after the WSL restart and finish the "push to staging" release.
