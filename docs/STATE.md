@@ -5,10 +5,16 @@
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.3.0 released
 - **LAST_DONE:** v0.3.0 released 2026-11-22 (ORQ-68 Versity S3 + worker-logging + rate-limit fixes), pushed, CI green
-- **NEXT:** ORQ-68 NFS-on-NAS test (owner hardware); [watch] worker EAI_AGAIN valkey on next dev-stack start; all else gated
+- **NEXT:** owner restarts winnat → finish dev stack + EAI_AGAIN check; ORQ-68 NFS test once prodesk-media is up; ORQ-69 login throttling plan → owner OK on PRODUCT.md line
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 
-## ⭐ NEWEST — 2026-11-22
+## ⭐ NEWEST — 2026-11-28 (quick save, attended)
+- ✅ `e884dd7` pushed to origin/main (owner said "do all").
+- 🔨 Dev stack rebuild: images built, 8 `orqafy_dev` containers Created, start BLOCKED by winnat (s3 port 56481 in reserved 56440–56539). Owner runs `net stop winnat; net start winnat` (elevated), then: `bash deploy/compose/start.sh dev up -d` → `prisma migrate deploy` → seed → verify :56483 → `[watch]` EAI_AGAIN check. Unverified.
+- 🔨 ORQ-68 NFS test: WOL sent (WSL, Windows, directed 192.168.70.255 via Wi-Fi 192.168.70.96). prodesk-media = 192.168.70.120 / Tailscale 100.96.76.28, user `minda`. WSL is NAT, so no LAN route; go via Windows or Tailscale. Not yet reachable.
+- 🔨 ORQ-69 login throttling: owner answered 3 [WHAT]s (2026-11-28): no Turnstile → 1h account lock at 10/h, password login off at 50/day until admin reset; Valkey down → in-memory fallback, same limits, ERROR log; trusted-device cookie bypasses IP lock only. Architect writing `docs/plans/ORQ-69-login-throttling.md` on `feat/login-throttling`. Next: owner OKs the proposed PRODUCT.md line → record D-41 → workers (TDD).
+
+## 2026-11-22
 - **v0.3.0 released:** release commit `fadab16` (tag v0.3.0) pushed to origin/main; GitHub CI run 44990553238 "Verify (lint · typecheck · test · build)" = success. Local gates 28/28 green uncached after version sync.
 - Contents: ORQ-68 Versity S3 replaces MinIO (D-40), worker job-failure logging fix, rate-limit Valkey offline-queue fix.
 - Repo has no deploy pipeline; push = release + CI only.
@@ -140,7 +146,7 @@
 - **⛔ RELEASE GATE — 1 open [WHAT] (M-4b):** author a production compose, or keep repo dev-only? Conflicts with the
   D-3/`start.sh` dev-only lock + EC2-Komodo/Hostinger topology. Deferred to `PENDING_DECISIONS.md` 🔴 Open. **This is the
   ONLY thing blocking "all done → merge+push v0.1.1."** Recommendation (b): keep repo dev-only, prod stack owned server-side.
-- **NEXT:** await owner on M-4b. When answered → (b) scope M-4b out, OR (a) do M-4b → then merge the 9 (or 10) fix branches
+- **NEXT:** owner restarts winnat → finish dev stack + EAI_AGAIN check; ORQ-68 NFS test once prodesk-media is up; ORQ-69 login throttling plan → owner OK on PRODUCT.md line
   to `main` in order → `gen-release-notes` v0.1.1 → push+tag (D-32 pre-auth; repo on auto-push allowlist, STAGING ceiling,
   prod/demo manual). Then Squirlnote pipelineStage reconcile. ⚠ Concurrency: other `orqafy-*` sessions seen on this repo at
   slot-24 start — verify git/branch ground truth before any merge.
