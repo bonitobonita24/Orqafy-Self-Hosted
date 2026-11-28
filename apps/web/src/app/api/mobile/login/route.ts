@@ -37,6 +37,18 @@ function tooMany(retryAfterSec: number): Response {
   );
 }
 
+const LOGIN_DISABLED_MESSAGE =
+  'Password sign-in is turned off for this account after too many failed attempts. Ask an administrator to reset your password.';
+
+// `disabled` is only ever returned for a CORRECT password on a C24-disabled account, so this
+// distinct code does not let anyone tell unknown / wrong-password responses apart (DoD-6).
+function loginDisabled(retryAfterSec: number): Response {
+  return Response.json(
+    { error: LOGIN_DISABLED_MESSAGE, code: 'login_disabled' },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSec) } },
+  );
+}
+
 export async function POST(req: Request): Promise<Response> {
   const declared = Number(req.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return invalid();
@@ -60,7 +72,8 @@ export async function POST(req: Request): Promise<Response> {
     password: parsed.data.password,
   });
 
-  if (result.kind === 'blocked' || result.kind === 'disabled') return tooMany(result.retryAfterSec);
+  if (result.kind === 'blocked') return tooMany(result.retryAfterSec);
+  if (result.kind === 'disabled') return loginDisabled(result.retryAfterSec);
   if (result.kind !== 'ok') return invalid();
 
   const token = await signMobileToken(result.user.id);

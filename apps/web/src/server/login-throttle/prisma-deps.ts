@@ -1,6 +1,6 @@
-// ORQ-69 T7 (D-41): production wiring of the throttle engine's injected deps
-// (Prisma lookups, bcrypt, audit). Shared by the mobile login route and the
-// change-password procedure so every password check uses the same adapter.
+// ORQ-69 (D-41): the ONE production wiring of the throttle engine's injected deps
+// (Prisma lookups, bcrypt, audit, `markPasswordLoginDisabled` -> User.passwordLoginDisabledAt).
+// Shared by the web credentials login, the mobile login route and change-password.
 import 'server-only';
 import type { PrismaClient } from '@orqafy/db';
 import { verifyPassword } from '../../lib/password';

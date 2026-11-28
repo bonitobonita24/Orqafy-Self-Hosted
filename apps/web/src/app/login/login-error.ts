@@ -3,6 +3,9 @@
 // encodes the wait in `code` as `rate_limited_<seconds>` (and answers HTTP 429).
 export const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
 
+export const LOGIN_DISABLED_MESSAGE =
+  'Password sign-in is turned off for this account after too many failed attempts. Ask an administrator to reset your password.';
+
 export interface SignInResultLike {
   error?: string | null | undefined;
   code?: string | null | undefined;
@@ -22,6 +25,7 @@ export function loginErrorMessage(res: SignInResultLike | undefined | null): str
   if (res === undefined || res === null) return null;
   const hasError = res.error !== undefined && res.error !== null;
   const code = res.code ?? '';
+  if (code === 'login_disabled') return LOGIN_DISABLED_MESSAGE;
   const limited = res.status === 429 || code === 'rate_limited' || code.startsWith('rate_limited_');
   if (limited) {
     const m = /^rate_limited_(\d{1,9})$/.exec(code);

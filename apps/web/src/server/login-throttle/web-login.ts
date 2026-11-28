@@ -134,7 +134,15 @@ export async function handleCredentialsPost(req: Request, deps: WebLoginDeps): P
 
   // 4. Locked / disabled: never reaches Auth.js. The retry seconds ride in the `code`
   //    because the Auth.js client only returns { error, code, status } (not other query params).
-  if (verdict.kind === 'blocked' || verdict.kind === 'disabled') {
+  //    `disabled` (engine: only for a CORRECT password on a C24-disabled account) gets its own
+  //    code so the page does not say "try again in 1440 minutes"; unknown / wrong-password
+  //    responses never take this branch, so DoD-6 holds.
+  if (verdict.kind === 'disabled') {
+    return jsonResponse(429, loginUrl(req, { code: 'login_disabled' }), {
+      'retry-after': String(verdict.retryAfterSec),
+    });
+  }
+  if (verdict.kind === 'blocked') {
     const sec = String(verdict.retryAfterSec);
     return jsonResponse(429, loginUrl(req, { code: `rate_limited_${sec}`, retry: sec }), {
       'retry-after': sec,

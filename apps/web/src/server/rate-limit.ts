@@ -1,17 +1,16 @@
-// Rate limiting for the mobile bearer-login endpoint (brute force) and the
-// site-photo upload endpoint (per-user volume).
+// Rate-limit store (memory + Valkey) shared by the login throttle (login-throttle/, D-41)
+// and the site-photo upload limiter (per-user volume).
 //
 // v2 posture: the attempt-consume operation is ATOMIC — `hit()` is a single
 // store call that increments a fixed-window counter and returns the new count
 // + the window's reset time in one round trip, so callers decide block/allow
 // from the returned count with no separate read-then-write (no TOCTOU window
 // for a concurrent racer to slip through between a read and a later write).
-// `peek()` is a read-only, non-mutating lookup. No login/upload gate below
-// calls it anymore (see checkLoginRateLimit's doc comment for why a `peek()`
-// pre-check on the email key was itself a TOCTOU) — it is kept on the
-// interface as a non-mutating introspection primitive for store-contract
-// tests and potential future read-only callers (e.g. an admin/observability
-// endpoint), never for a decide-to-block check.
+// `peek()` is a read-only, non-mutating lookup. No gate calls it (a `peek()`
+// pre-check is itself a TOCTOU) — it is kept on the interface as a non-mutating
+// introspection primitive for store-contract tests and potential future
+// read-only callers (e.g. an admin/observability endpoint), never for a
+// decide-to-block check.
 //
 // Two RateLimitStore implementations:
 //  - `createMemoryStore()` — single-process, in-memory. Synchronous Map
@@ -316,63 +315,6 @@ export function getRateLimitStore(): RateLimitStore {
   return store;
 }
 
-// Config with env overrides + sane defaults (Number-parsed, NaN → default).
-const IP_MAX = Number(process.env.MOBILE_LOGIN_IP_MAX) || 20;
-const EMAIL_MAX = Number(process.env.MOBILE_LOGIN_EMAIL_MAX) || 5;
-const WINDOW_SEC = Number(process.env.MOBILE_LOGIN_WINDOW_SEC) || 900;
-
-function ipKey(ip: string): string {
-  return `rl:mlogin:ip:${ip}`;
-}
-
-function emailKey(email: string): string {
-  // Lowercase/trim to match the route's canonicalization.
-  return `rl:mlogin:email:${email.trim().toLowerCase()}`;
-}
-
-/**
- * Decide whether a login attempt may proceed. Called BEFORE the DB lookup.
- *
- * - Always increments the per-IP counter; over IP_MAX → blocked.
- * - Always increments the per-email counter too — ATOMICALLY, via the same
- *   `hit()` the IP check uses. This counts every ATTEMPT for that email (not
- *   just failures); over EMAIL_MAX → blocked. A correct password clears this
- *   counter via `recordLoginSuccess`, so a legit user is never penalized for
- *   accumulated past attempts.
- *   SECURITY (closes a TOCTOU, audit follow-up): the previous version only
- *   `peek()`ed the email counter here and relied on a SEPARATE later call
- *   (`recordLoginFailure`) to increment it. N concurrent requests for the
- *   SAME email could all `peek()` the same under-limit count before any of
- *   them incremented it, letting all N through regardless of EMAIL_MAX. A
- *   single atomic `hit()` up front — exactly like the IP counter — closes
- *   that window: the count every racing request observes already reflects
- *   every other racing request's hit.
- * - FAIL-CLOSED (D-41): there is NO catch here. A store error propagates (the
- *   route answers 5xx); it is never converted to `allowed: true`. Valkey
- *   outages are absorbed one layer down by `withMemoryFallback`.
- */
-export async function checkLoginRateLimit(
-  store: RateLimitStore,
-  args: { ip: string; email: string | null },
-): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  // Atomic increment+check — no separate read-then-write, so concurrent
-  // requests from the same IP can never both observe a count under the
-  // limit and both proceed.
-  const ipHit = await store.hit(ipKey(args.ip), WINDOW_SEC * 1000);
-  if (ipHit.count > IP_MAX) {
-    return { allowed: false, retryAfterSec: WINDOW_SEC };
-  }
-
-  if (args.email !== null) {
-    const emailHit = await store.hit(emailKey(args.email), WINDOW_SEC * 1000);
-    if (emailHit.count > EMAIL_MAX) {
-      return { allowed: false, retryAfterSec: WINDOW_SEC };
-    }
-  }
-
-  return { allowed: true, retryAfterSec: 0 };
-}
-
 // ── Site-photo upload limiter (F3) ─────────────────────────────────────────
 // Per authenticated user: bounds how many (up to ~16 MiB) bodies one account
 // can push through POST /api/photos per window. Same store, distinct key space.
@@ -393,18 +335,4 @@ export async function checkPhotoUploadRateLimit(
     return { allowed: false, retryAfterSec: PHOTO_UPLOAD_WINDOW_SEC };
   }
   return { allowed: true, retryAfterSec: 0 };
-}
-
-/**
- * Record a successful login for an email — clears its per-email attempt
- * counter (incremented by `checkLoginRateLimit`'s `hit()` on every attempt,
- * success or failure) so a legit user isn't later blocked by attempts that
- * already succeeded.
- */
-export async function recordLoginSuccess(store: RateLimitStore, email: string): Promise<void> {
-  try {
-    await store.reset(emailKey(email));
-  } catch (err) {
-    console.warn('[rate-limit] recordLoginSuccess failed:', err);
-  }
 }

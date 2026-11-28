@@ -118,6 +118,12 @@ describe('POST /api/mobile/login (throttled)', () => {
     const r = await POST(req({ email: u.email, password: 'right-password' }, '198.51.100.5'));
     expect(r.status).toBe(429);
     expect(r.headers.get('Retry-After')).not.toBeNull();
-    expect(await r.text()).not.toContain('tok-');
+    const body = await r.text();
+    expect(body).not.toContain('tok-');
+    expect(JSON.parse(body)).toEqual({
+      error:
+        'Password sign-in is turned off for this account after too many failed attempts. Ask an administrator to reset your password.',
+      code: 'login_disabled',
+    });
   });
 });

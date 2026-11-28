@@ -276,6 +276,19 @@ describe('web credentials login (route level)', () => {
     expect(seen[0]?.body).toContain('error=CredentialsSignin');
   });
 
+  it('disabled account + CORRECT password -> 429 with the distinct login_disabled code (no minutes); wrong password stays generic', async () => {
+    addUser('ud2', 'disabled2@ex.com', { passwordLoginDisabledAt: new Date() });
+    const good = await login({ ip: freshIp(), email: 'disabled2@ex.com', password: PW });
+    expect(good.status).toBe(429);
+    expect(good.headers.get('retry-after')).not.toBeNull();
+    const url = new URL(((await good.json()) as { url: string }).url);
+    expect(url.searchParams.get('code')).toBe('login_disabled');
+    expect(url.searchParams.has('retry')).toBe(false);
+    const bad = await login({ ip: freshIp(), email: 'disabled2@ex.com', password: 'wrong-password' });
+    expect(bad.status).toBe(200);
+    expect(new URL(((await bad.json()) as { url: string }).url).searchParams.get('code')).toBe('credentials');
+  });
+
   it('DoD-7 (route level): spoofed X-Forwarded-For / X-Real-IP do not dodge the per-IP limiters', async () => {
     const ip = freshIp();
     for (let i = 0; i < 5; i += 1) {

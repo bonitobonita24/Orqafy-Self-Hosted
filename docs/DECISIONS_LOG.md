@@ -556,6 +556,7 @@ app), so `manage_users` + written reason + 20/day cap instead; no manual IP (B) 
 tech-support tier in single-org); no notify-owner email (no SMTP, D-37), audit + ERROR log + spike-mode audit stand in;
 mobile has no device token yet, so B can lock a CGNAT carrier IP for mobile (follow-up); per-process memory counters
 mean N replicas get N times the points (single replica today).
+**UX (PM, 2026-11-28):** a C24-disabled account (correct password only) gets code `login_disabled` (HTTP 429 kept) on web and mobile with an "ask an administrator to reset your password" message, not a minutes count. Unknown / wrong-password answers stay identical (DoD-6).
 **Consequence:** PRODUCT.md "Login protection (D-41)" paragraph added. Tasks 0-10 on `feat/login-throttling`.
 Source: owner, 2026-11-28.
 **Implementation note (2026-11-28, PM [HOW]):** B/B2/C1/C24 are reserved before verify and refunded 1 point on success, so they count failures only (standard §1 table); A is reset on success.
