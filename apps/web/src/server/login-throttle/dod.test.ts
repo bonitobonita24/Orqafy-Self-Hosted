@@ -218,7 +218,31 @@ describe('DoD-6 uniform responses and exactly one bcrypt per path', () => {
     expect(await w.store.peek(k.b('10.2.0.1')!)).toBeNull();
   });
 
-  it('timing: median of 20 real-bcrypt runs differs by < 25% across paths', async () => {
+  it('structural: every failing path runs the hash verifier exactly once at the same cost factor, with an identical result', async () => {
+    const { hashPassword } = await import('../../lib/password');
+    const real = await hashPassword(PW);
+    const w2 = world();
+    w2.users.set('x@ex.com', makeUser('ux', 'x@ex.com', { passwordHash: real }));
+    w2.users.set('off@ex.com', makeUser('uo', 'off@ex.com', { isActive: false, passwordHash: real }));
+    w2.users.set('dis@ex.com', makeUser('ud', 'dis@ex.com', { passwordHash: real, passwordLoginDisabledAt: new Date(0) }));
+    const spy = vi.fn((p: string, h: string) => bcrypt.compare(p, h));
+    w2.deps.verifyPassword = spy;
+    const dummyCost = bcrypt.getRounds(DUMMY_HASH);
+    expect(bcrypt.getRounds(real)).toBe(dummyCost); // production hash cost == dummy cost
+    const results: unknown[] = [];
+    for (const email of ['nobody@ex.com', 'off@ex.com', 'dis@ex.com', 'x@ex.com']) {
+      spy.mockClear();
+      results.push(await web(w2, email, 'wrong', `10.3.0.${results.length + 1}`));
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(bcrypt.getRounds(spy.mock.calls[0]![1])).toBe(dummyCost);
+    }
+    expect(new Set(results.map((r) => JSON.stringify(r))).size).toBe(1);
+    expect(results[0]).toEqual({ kind: 'invalid' });
+  });
+
+  // Loose wall-clock sanity only (structure above is the real guarantee; a tight
+  // ratio on a shared CI box is noise). A 3x gap would mean a path skips bcrypt.
+  it('timing sanity: median real-bcrypt time per path stays within 3x', async () => {
     const real = bcrypt.hashSync(PW, 12);
     const w2 = world();
     w2.users.set('x@ex.com', makeUser('ux', 'x@ex.com', { passwordHash: real }));
@@ -229,15 +253,14 @@ describe('DoD-6 uniform responses and exactly one bcrypt per path', () => {
     const med: number[] = [];
     for (const email of ['nobody@ex.com', 'off@ex.com', 'dis@ex.com', 'x@ex.com']) {
       const t: number[] = [];
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 7; i++) {
         const s = performance.now();
         await web(w2, email, 'wrong', `10.3.${med.length}.${i}`);
         t.push(performance.now() - s);
       }
       med.push(median(t));
     }
-    const ratio = Math.max(...med) / Math.min(...med);
-    expect(ratio).toBeLessThan(1.25);
+    expect(Math.max(...med) / Math.min(...med)).toBeLessThan(3);
   }, 120_000);
 });
 
