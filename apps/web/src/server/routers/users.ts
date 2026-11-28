@@ -11,6 +11,14 @@ import { omitUndefined } from '../util';
 import { writeAudit } from '../audit';
 import { hashPassword } from '../../lib/password';
 import { computeEffectivePermissions } from '../permissions';
+import { getRateLimitStore } from '../rate-limit';
+import { getLoginThrottleConfig } from '../login-throttle/config';
+import { keysForRead } from '../login-throttle/keys';
+
+const UNLOCK_CAP_PER_DAY = 20;
+const DAY_MS = 86_400_000;
+// Generation counters only need to outlive the A/C1 keys they orphan (<= 1 h).
+const GEN_TTL_MS = 7 * DAY_MS;
 
 const manageUsers = () => permissionProcedure('manage_users');
 
@@ -90,13 +98,25 @@ export const usersRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const before = await ctx.prisma.user.findUnique({
+        where: { id: input.userId },
+        select: { passwordLoginDisabledAt: true },
+      });
       await ctx.prisma.user.update({
         where: { id: input.userId },
         data: {
           passwordHash: await hashPassword(input.newPassword),
           passwordChangedAt: new Date(),
+          // D-37/D-41: an admin reset is the recovery for a C24-disabled account.
+          passwordLoginDisabledAt: null,
         },
       });
+
+      // Clear the 24 h failure counter under every key id in play (rotation).
+      const store = getRateLimitStore();
+      for (const keys of keysForRead(getLoginThrottleConfig().keyring)) {
+        await store.reset(keys.c24(keys.acctByUserId(input.userId)));
+      }
 
       await writeAudit(ctx.prisma, {
         userId: ctx.userId,
@@ -104,6 +124,67 @@ export const usersRouter = router({
         action: 'auth.password_reset',
         targetType: 'user',
         targetId: input.userId,
+        metadata: { reenabledPasswordLogin: before?.passwordLoginDisabledAt != null },
+      });
+
+      return { ok: true as const };
+    }),
+
+  /**
+   * Lift an account lock early (ORQ-69 / D-41). Bumps the account's generation
+   * counter (orphans every A + C1 key) and clears the current C1 counter+lock.
+   * Does NOT touch B (network lock), C24 or the disable flag (only resetPassword
+   * re-enables). Reason required; capped per actor per day; audited.
+   */
+  unlockLogin: manageUsers()
+    .input(
+      z.object({
+        userId: z.string().min(1),
+        reason: z.string().trim().min(5).max(500),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const store = getRateLimitStore();
+      const cap = await store.consume(
+        `lt:unlock:${ctx.userId}`,
+        `lt:unlock:${ctx.userId}:lock`,
+        DAY_MS,
+        UNLOCK_CAP_PER_DAY,
+        DAY_MS,
+      );
+      if (cap.blocked) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Daily unlock limit reached. Try again tomorrow.',
+        });
+      }
+
+      const target = await ctx.prisma.user.findUnique({
+        where: { id: input.userId },
+        select: { id: true },
+      });
+      if (target === null) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' });
+      }
+
+      const cfg = getLoginThrottleConfig();
+      for (const keys of keysForRead(cfg.keyring)) {
+        const acct = keys.acctByUserId(target.id);
+        const genKey = keys.gen(acct);
+        const gen = (await store.peek(genKey))?.count ?? 0;
+        const c1 = keys.c1(gen, acct);
+        await store.reset(keys.lockOf(c1));
+        await store.reset(c1);
+        await store.incr(genKey, GEN_TTL_MS);
+      }
+
+      await writeAudit(ctx.prisma, {
+        userId: ctx.userId,
+        ip: ctx.ip,
+        action: 'auth.unlock_manual',
+        targetType: 'user',
+        targetId: target.id,
+        metadata: { reason: input.reason },
       });
 
       return { ok: true as const };

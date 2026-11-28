@@ -12,6 +12,21 @@ vi.mock('../../lib/password', () => ({
   hashPassword: (plain: string) => Promise.resolve(`hashed:${plain}`),
 }));
 
+// One in-memory store shared by the router (via getRateLimitStore) and the tests.
+const { testStore } = await vi.hoisted(async () => {
+  const mod = await import('../rate-limit');
+  return { testStore: mod.createMemoryStore() };
+});
+vi.mock('../rate-limit', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../rate-limit')>();
+  return { ...orig, getRateLimitStore: () => testStore };
+});
+
+process.env.AUTH_SECRET = 'test-auth-secret-for-users-router-0123456789';
+const { buildKeys } = await import('../login-throttle/keys');
+const { getLoginThrottleConfig } = await import('../login-throttle/config');
+const wk = () => buildKeys(getLoginThrottleConfig().keyring.current);
+
 const { usersRouter } = await import('./users');
 
 interface RoleRow {
@@ -29,6 +44,7 @@ interface UserRow {
   phone: string | null;
   passwordHash: string;
   passwordChangedAt: Date | null;
+  passwordLoginDisabledAt: Date | null;
   roleId: string;
   isActive: boolean;
   anonymizedAt: Date | null;
@@ -78,6 +94,7 @@ function addUser(
     phone: '555-0000',
     passwordHash: 'original-hash',
     passwordChangedAt: null,
+    passwordLoginDisabledAt: null,
     isActive: true,
     anonymizedAt: null,
     ...overrides,
@@ -339,5 +356,130 @@ describe('users.resetPassword', () => {
       targetType: 'user',
       targetId: target.id,
     });
+  });
+});
+
+describe('users.resetPassword re-enables C24-disabled login (DoD-12 reset half)', () => {
+  it('clears passwordLoginDisabledAt in the SAME update, resets the C24 counter, audits reenabledPasswordLogin', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    const target = addUser(db, {
+      id: 'staff-1',
+      roleId: 'role-staff',
+      passwordLoginDisabledAt: new Date('2026-11-01T00:00:00Z'),
+    });
+    const k = wk();
+    const c24 = k.c24(k.acctByUserId(target.id));
+    await testStore.incr(c24, 86_400_000);
+    await testStore.incr(c24, 86_400_000);
+    const c = caller(db);
+
+    await c.resetPassword({ userId: target.id, newPassword: 'admin-set-password' });
+
+    expect(db.updateCalls).toHaveLength(1);
+    expect(db.updateCalls[0]!.data.passwordLoginDisabledAt).toBeNull();
+    expect(db.users.find((u) => u.id === target.id)!.passwordLoginDisabledAt).toBeNull();
+    expect(await testStore.peek(c24)).toBeNull();
+    expect(db.auditRows[0]!.metadata).toMatchObject({ reenabledPasswordLogin: true });
+  });
+
+  it('reports reenabledPasswordLogin=false when the account was not disabled', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    const target = addUser(db, { id: 'staff-2', roleId: 'role-staff' });
+    await caller(db).resetPassword({ userId: target.id, newPassword: 'admin-set-password' });
+    expect(db.auditRows[0]!.metadata).toMatchObject({ reenabledPasswordLogin: false });
+  });
+});
+
+describe('users.unlockLogin (DoD-15)', () => {
+  it('rejects without manage_users and changes nothing', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    const target = addUser(db, { id: 'staff-3', roleId: 'role-staff' });
+    const c = caller(db, { permissions: [] });
+    await expect(
+      c.unlockLogin({ userId: target.id, reason: 'user locked out' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(db.auditRows).toHaveLength(0);
+  });
+
+  it('requires a reason of at least 5 chars (trimmed)', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    const target = addUser(db, { id: 'staff-4', roleId: 'role-staff' });
+    const c = caller(db);
+    await expect(c.unlockLogin({ userId: target.id, reason: '  abc ' })).rejects.toThrow();
+    await expect(c.unlockLogin({ userId: target.id, reason: '' })).rejects.toThrow();
+  });
+
+  it('404s on an unknown user', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    await expect(
+      caller(db).unlockLogin({ userId: 'ghost', reason: 'user locked out' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('bumps the generation (orphaning A + C1), clears C1, audits the reason, leaves B + C24 + disable flag alone', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-1', roleId: 'role-admin' });
+    const disabledAt = new Date('2026-11-02T00:00:00Z');
+    const target = addUser(db, {
+      id: 'staff-5',
+      roleId: 'role-staff',
+      passwordLoginDisabledAt: disabledAt,
+    });
+    const k = wk();
+    const acct = k.acctByUserId(target.id);
+    const c1 = k.c1(0, acct);
+    const a = k.a(0, acct, '203.0.113.9');
+    const b = k.b('203.0.113.9')!;
+    const c24 = k.c24(acct);
+    await testStore.lock(k.lockOf(c1), 3_600_000);
+    await testStore.incr(c1, 3_600_000);
+    await testStore.incr(a, 900_000);
+    await testStore.incr(b, 1_800_000);
+    await testStore.incr(c24, 86_400_000);
+
+    const res = await caller(db).unlockLogin({
+      userId: target.id,
+      reason: '  caller verified by phone  ',
+    });
+    expect(res.ok).toBe(true);
+
+    expect((await testStore.peek(k.gen(acct)))?.count).toBe(1);
+    expect(await testStore.lockTtl(k.lockOf(c1))).toBe(0);
+    expect(await testStore.peek(c1)).toBeNull();
+    // A is orphaned by the gen bump (the old key just expires): the new gen starts clean.
+    expect(await testStore.peek(k.a(1, acct, '203.0.113.9'))).toBeNull();
+    expect((await testStore.peek(a))?.count).toBe(1);
+    expect((await testStore.peek(b))?.count).toBe(1);
+    expect((await testStore.peek(c24))?.count).toBe(1);
+    expect(db.users.find((u) => u.id === target.id)!.passwordLoginDisabledAt).toEqual(disabledAt);
+    expect(db.updateCalls).toHaveLength(0);
+
+    expect(db.auditRows).toHaveLength(1);
+    expect(db.auditRows[0]).toMatchObject({
+      userId: 'admin-1',
+      action: 'auth.unlock_manual',
+      targetType: 'user',
+      targetId: target.id,
+      metadata: { reason: 'caller verified by phone' },
+    });
+  });
+
+  it('caps unlocks at 20 per actor per day', async () => {
+    const db = createDb();
+    addUser(db, { id: 'admin-9', roleId: 'role-admin' });
+    const target = addUser(db, { id: 'staff-6', roleId: 'role-staff' });
+    const c = caller(db, { asUserId: 'admin-9' });
+    for (let i = 0; i < 20; i += 1) {
+      await c.unlockLogin({ userId: target.id, reason: `unlock number ${i}` });
+    }
+    await expect(
+      c.unlockLogin({ userId: target.id, reason: 'one too many' }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(db.auditRows).toHaveLength(20);
   });
 });

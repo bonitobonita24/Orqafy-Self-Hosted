@@ -255,3 +255,8 @@ export const resetPasswordFormSchema = z
     path: ['confirmPassword'],
   });
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordFormSchema>;
+
+export const unlockLoginFormSchema = z.object({
+  reason: z.string().trim().min(5, 'Give a reason of at least 5 characters').max(500),
+});
+export type UnlockLoginFormValues = z.infer<typeof unlockLoginFormSchema>;
