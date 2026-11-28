@@ -227,12 +227,6 @@ describe('withMemoryFallback', () => {
   });
 });
 
-// Mirrors the private `ipKey()` helper in rate-limit.ts (not exported) so the
-// rotating-spoof test can assert the underlying store bucket directly.
-function ipKeyForTest(ip: string): string {
-  return `rl:mlogin:ip:${ip}`;
-}
-
 // Photo-upload limiter (F3): per-user, defaults 60 per 600 s.
 const PHOTO_MAX = 60;
 const PHOTO_WINDOW_SEC = 600;
