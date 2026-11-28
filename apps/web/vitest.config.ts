@@ -12,5 +12,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     exclude: ['node_modules/**', '.next/**'],
     alias: { 'server-only': serverOnlyStub },
+    // next-auth (ESM) imports 'next/server' without an extension; inline it so Vite resolves it (ORQ-69 spike).
+    server: { deps: { inline: ['next-auth'] } },
   },
 });
