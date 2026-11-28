@@ -15,6 +15,7 @@ import {
 } from './rate-limit';
 import {
   CONSUME_SCRIPT,
+  REFUND_SCRIPT,
   createValkeyStoreFromClient,
   type MinimalRedisClient,
 } from './rate-limit-valkey-store';
@@ -47,6 +48,14 @@ function fakeConsumeClient(now: () => number): MinimalRedisClient {
           return Promise.resolve([1, c.value, blockMs]);
         }
         return Promise.resolve([0, c.value, 0]);
+      }
+      if (script === REFUND_SCRIPT) {
+        const key = String(args[0]);
+        prune(key);
+        const e = data.get(key);
+        if (e === undefined || e.value <= 0) return Promise.resolve(0);
+        e.value -= 1;
+        return Promise.resolve(e.value);
       }
       // hit/incr script: INCR + PEXPIRE on first
       const key = String(args[0]);
@@ -223,6 +232,39 @@ describe.each(harnesses)('RateLimitStore contract: $name', (h) => {
     expect((await store.hit(key, 60_000)).count).toBe(3);
   });
 
+  it('refund: decrements by exactly 1 and keeps the window TTL', async () => {
+    const key = k('r');
+    await store.incr(key, 60_000);
+    await store.incr(key, 60_000);
+    await store.incr(key, 60_000);
+    const before = (await store.peek(key))?.resetAt as number;
+    expect(await store.refund(key)).toBe(2);
+    const after = await store.peek(key);
+    expect(after?.count).toBe(2);
+    // same fixed window: resetAt neither pushed out nor dropped (jitter tolerated)
+    expect(Math.abs((after?.resetAt as number) - before)).toBeLessThan(200);
+  });
+
+  it('refund: never drives a counter negative; an absent key stays absent', async () => {
+    const key = k('r0');
+    expect(await store.refund(key)).toBe(0);
+    expect(await store.peek(key)).toBeNull();
+    await store.incr(key, 60_000);
+    expect(await store.refund(key)).toBe(0);
+    expect(await store.refund(key)).toBe(0);
+    expect(await store.refund(key)).toBe(0);
+    expect((await store.peek(key))?.count ?? 0).toBe(0);
+    // a later incr in the same window counts from the floor, not from a negative
+    expect((await store.incr(key, 60_000)).count).toBe(1);
+  });
+
+  it('refund: 20 concurrent refunds on a counter of 5 end at exactly 0', async () => {
+    const key = k('rc');
+    for (let i = 0; i < 5; i++) await store.incr(key, 60_000);
+    await Promise.all(Array.from({ length: 20 }, () => store.refund(key)));
+    expect((await store.peek(key))?.count ?? 0).toBe(0);
+  });
+
   it('reset clears a lock key too (admin unlock path)', async () => {
     const l = k('l');
     await store.lock(l, 60_000);
@@ -260,7 +302,7 @@ describe('withMemoryFallback (D-41: same limits, ERROR log, never skip limiting)
 
   function dead(): RateLimitStore {
     const fail = (): Promise<never> => Promise.reject(new Error('valkey down'));
-    return { hit: fail, peek: fail, reset: fail, consume: fail, lock: fail, lockTtl: fail, incr: fail };
+    return { hit: fail, peek: fail, reset: fail, consume: fail, lock: fail, lockTtl: fail, incr: fail, refund: fail };
   }
 
   it('DoD-10 store half: a throwing primary => memory enforces the SAME limit (6th blocked)', async () => {
@@ -282,6 +324,9 @@ describe('withMemoryFallback (D-41: same limits, ERROR log, never skip limiting)
     expect((await store.peek('ik'))?.count).toBe(1);
     await store.reset('lk');
     expect(await store.lockTtl('lk')).toBe(0);
+    await store.incr('rk', 5_000);
+    await store.incr('rk', 5_000);
+    expect(await store.refund('rk')).toBe(1);
   });
 
   it('logs at ERROR level, throttled to one line per 60s per wrapper', async () => {

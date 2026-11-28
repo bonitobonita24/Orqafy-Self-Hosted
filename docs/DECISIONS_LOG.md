@@ -558,3 +558,4 @@ mobile has no device token yet, so B can lock a CGNAT carrier IP for mobile (fol
 mean N replicas get N times the points (single replica today).
 **Consequence:** PRODUCT.md "Login protection (D-41)" paragraph added. Tasks 0-10 on `feat/login-throttling`.
 Source: owner, 2026-11-28.
+**Implementation note (2026-11-28, PM [HOW]):** B/B2/C1/C24 are reserved before verify and refunded 1 point on success, so they count failures only (standard §1 table); A is reset on success.

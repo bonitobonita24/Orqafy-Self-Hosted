@@ -8,7 +8,8 @@ import type { AuditTargetType, Prisma, PrismaClient } from '@orqafy/db';
 import { getClientIp } from './login-throttle/client-ip';
 
 export interface WriteAuditInput {
-  userId: string;
+  /** null: the actor is unauthenticated (e.g. a failed login for an unknown username). */
+  userId: string | null;
   action: string;
   targetType: AuditTargetType;
   targetId?: string;

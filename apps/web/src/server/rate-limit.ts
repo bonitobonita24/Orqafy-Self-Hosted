@@ -72,6 +72,13 @@ export interface RateLimitStore {
   lockTtl(key: string): Promise<number>;
   /** Same as `hit` - a fixed-window INCR, named for escalation/generation counters. */
   incr(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
+  /**
+   * ATOMIC refund of one point: decrement `key` by 1 only if it exists and is
+   * > 0 (floor 0, never negative), keeping its TTL. Returns the new count (0
+   * when the key is absent). Used by the login throttle to un-count a
+   * successful attempt that was reserved before verify (D-41).
+   */
+  refund(key: string): Promise<number>;
 }
 
 interface Entry {
@@ -160,6 +167,13 @@ export function createMemoryStore(
       return Promise.resolve();
     },
 
+    refund(key: string): Promise<number> {
+      const e = live(key, now());
+      if (e === undefined || e.count <= 0) return Promise.resolve(0);
+      e.count -= 1;
+      return Promise.resolve(e.count);
+    },
+
     consume(counterKey, lockKey, windowMs, max, blockMs) {
       const t = now();
       const lock = live(lockKey, t);
@@ -240,6 +254,7 @@ export function withMemoryFallback(
     lock: (key, ms) => run((s) => s.lock(key, ms)),
     lockTtl: (key) => run((s) => s.lockTtl(key)),
     incr: (key, windowMs) => run((s) => s.incr(key, windowMs)),
+    refund: (key) => run((s) => s.refund(key)),
   };
 }
 

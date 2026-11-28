@@ -178,15 +178,15 @@ describe('DoD-3 B lock + device cookie', () => {
   });
 });
 
-describe('DoD-5 success resets A, not B', () => {
-  it('a success clears A for that account@IP but leaves B counting', async () => {
+describe('DoD-5 success resets A; B counts failures only', () => {
+  it('a success clears A for that account@IP; B keeps its failures (success refunded)', async () => {
     await failN(w, 'x@ex.com', '10.0.0.1', 4);
     expect((await web(w, 'x@ex.com', PW, '10.0.0.1')).kind).toBe('ok');
     // A was reset: 5 more wrong tries are all still plain invalid.
     for (let i = 0; i < 5; i++) expect((await web(w, 'x@ex.com', 'wrong', '10.0.0.1')).kind).toBe('invalid');
-    // B kept counting: 4 + 1 + 5 = 10 attempts so far from this IP.
+    // B keeps counting FAILED attempts only (the success was refunded): 4 + 5 = 9.
     const key = (await import('./keys')).keysForRead(w.config.keyring)[0]!.b('10.0.0.1')!;
-    expect((await w.store.peek(key))?.count).toBe(10);
+    expect((await w.store.peek(key))?.count).toBe(9);
   });
 });
 
@@ -266,6 +266,7 @@ describe('DoD-8 parallel wrong passwords', () => {
       hit: (k, ms) => raw.hit(`${prefix}${k}`, ms),
       peek: (k) => raw.peek(`${prefix}${k}`),
       reset: (k) => raw.reset(`${prefix}${k}`),
+      refund: (k) => raw.refund(`${prefix}${k}`),
     });
     await fifty(ww);
   });
@@ -347,5 +348,82 @@ describe('DoD-10 (engine half) store errors never fail open', () => {
     const boom = new Error('store down');
     w2.deps.store = { ...w2.store, consume: () => Promise.reject(boom), lockTtl: () => Promise.reject(boom) };
     await expect(web(w2, 'x@ex.com', PW, '10.0.0.1')).rejects.toThrow('store down');
+  });
+});
+
+describe('Refund: B/B2/C1/C24 count FAILED attempts only (standard section 1); A is reset on success', () => {
+  const keysOf = async () => (await import('./keys')).keysForRead(w.config.keyring)[0]!;
+
+  it('(a) 10 successful logins in 1 h for one account from one IP: the 11th correct login still succeeds (no C1 lock)', async () => {
+    for (let i = 0; i < 11; i++) {
+      w.clock.now += 1_000;
+      expect((await web(w, 'x@ex.com', PW, '10.0.0.1')).kind).toBe('ok');
+    }
+  });
+
+  it('(b) 31 successful logins from one IP with different accounts are all allowed (no B lock)', async () => {
+    for (let i = 0; i < 31; i++) w.users.set(`u${i}@ex.com`, makeUser(`u${i}`, `u${i}@ex.com`));
+    for (let i = 0; i < 31; i++) {
+      w.clock.now += 1_000;
+      expect((await web(w, `u${i}@ex.com`, PW, '10.0.0.7')).kind).toBe('ok');
+    }
+  });
+
+  it('(c) 4 fails + 1 success + 5 fails on X/IP1: A behaves as before (5 plain invalid, the 6th blocked)', async () => {
+    await failN(w, 'x@ex.com', '10.0.0.1', 4);
+    expect((await web(w, 'x@ex.com', PW, '10.0.0.1')).kind).toBe('ok');
+    for (let i = 0; i < 5; i++) expect((await web(w, 'x@ex.com', 'wrong', '10.0.0.1')).kind).toBe('invalid');
+    expect((await web(w, 'x@ex.com', 'wrong', '10.0.0.1')).kind).toBe('blocked');
+  });
+
+  it('(c2) after the mix, B/B2/C1/C24 hold exactly the number of FAILED attempts (9), not 10', async () => {
+    await failN(w, 'x@ex.com', '10.0.0.1', 4);
+    await web(w, 'x@ex.com', PW, '10.0.0.1');
+    await failN(w, 'x@ex.com', '10.0.0.1', 5);
+    const k = await keysOf();
+    const acct = k.acctByUserId('ux');
+    expect((await w.store.peek(k.b('10.0.0.1')!))?.count).toBe(9);
+    expect(k.b2('10.0.0.1')).toBeNull(); // B2 is the IPv6 /48 limiter
+    expect((await w.store.peek(k.c1(0, acct)))?.count).toBe(9);
+    expect((await w.store.peek(k.c24(acct)))?.count).toBe(9);
+  });
+
+  it('(b2) B2 (IPv6 /48) is refunded too: successes leave it at 0, a failure counts 1', async () => {
+    const ip6 = '2001:db8:1:2::5';
+    const k = await keysOf();
+    const key = k.b2(ip6);
+    expect(key).not.toBeNull();
+    for (let i = 0; i < 3; i++) expect((await web(w, 'x@ex.com', PW, ip6)).kind).toBe('ok');
+    expect((await w.store.peek(key!))?.count ?? 0).toBe(0);
+    await web(w, 'x@ex.com', 'wrong', ip6);
+    expect((await w.store.peek(key!))?.count).toBe(1);
+  });
+
+  it('(e) the refund never drives a counter negative, even after many successes', async () => {
+    for (let i = 0; i < 5; i++) await web(w, 'x@ex.com', PW, '10.0.0.1');
+    const k = await keysOf();
+    const acct = k.acctByUserId('ux');
+    for (const key of [k.b('10.0.0.1')!, k.b2('10.0.0.1')!, k.c1(0, acct), k.c24(acct)]) {
+      expect((await w.store.peek(key))?.count ?? 0).toBe(0);
+    }
+  });
+
+  it('never refunds on invalid, blocked or disabled attempts', async () => {
+    await failN(w, 'x@ex.com', '10.0.0.1', 6); // 5 invalid + 1 blocked
+    const k = await keysOf();
+    const acct = k.acctByUserId('ux');
+    expect((await w.store.peek(k.b('10.0.0.1')!))?.count).toBe(6); // the 6th crossed A at consume
+    w.users.get('x@ex.com')!.passwordLoginDisabledAt = new Date(0);
+    const c24Before = (await w.store.peek(k.c24(acct)))?.count;
+    expect((await web(w, 'x@ex.com', PW, '10.0.0.2')).kind).toBe('disabled');
+    expect((await w.store.peek(k.c24(acct)))?.count).toBe((c24Before ?? 0) + 1);
+  });
+
+  it('never refunds G: successes leave the global failure counter untouched', async () => {
+    await failN(w, 'x@ex.com', '10.0.0.1', 2);
+    const k = await keysOf();
+    const before = (await w.store.peek(k.g()))?.count;
+    await web(w, 'x@ex.com', PW, '10.0.0.1');
+    expect((await w.store.peek(k.g()))?.count).toBe(before);
   });
 });

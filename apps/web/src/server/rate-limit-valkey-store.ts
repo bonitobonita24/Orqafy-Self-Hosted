@@ -53,6 +53,16 @@ end
 return {0, count, 0}
 `;
 
+// ORQ-69: refund one point. DECR only if the key exists and is > 0 (floor 0,
+// never negative); DECR keeps the key's TTL. Returns the new count (0 if absent).
+export const REFUND_SCRIPT = `
+local v = tonumber(redis.call('GET', KEYS[1]))
+if v == nil or v <= 0 then
+  return 0
+end
+return redis.call('DECR', KEYS[1])
+`;
+
 /**
  * The slice of the ioredis client this store needs — kept narrow so unit
  * tests can supply a hand-written fake instead of a real connection or a
@@ -98,6 +108,10 @@ export function createValkeyStoreFromClient(client: MinimalRedisClient): RateLim
         blockMs,
       )) as [number, number, number];
       return { blocked: blocked === 1, count, retryAfterMs };
+    },
+
+    async refund(key) {
+      return Number(await client.eval(REFUND_SCRIPT, 1, key));
     },
 
     async lock(key, ms) {

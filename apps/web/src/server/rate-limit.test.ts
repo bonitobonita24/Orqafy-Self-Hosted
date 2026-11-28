@@ -27,7 +27,7 @@ function frozenStore(): RateLimitStore {
 /** A store whose every method rejects — models a dead Valkey / broken limiter. */
 function rejectingStore(msg: string): RateLimitStore {
   const fail = (): Promise<never> => Promise.reject(new Error(msg));
-  return { hit: fail, peek: fail, reset: fail, consume: fail, lock: fail, lockTtl: fail, incr: fail };
+  return { hit: fail, peek: fail, reset: fail, consume: fail, lock: fail, lockTtl: fail, incr: fail, refund: fail };
 }
 
 describe('rate-limit', () => {

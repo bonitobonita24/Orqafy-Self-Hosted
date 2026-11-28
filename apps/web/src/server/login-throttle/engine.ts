@@ -230,8 +230,19 @@ export async function attemptPassword(deps: AttemptDeps, input: AttemptInput): P
   const disabledNow = user !== null && (user.passwordLoginDisabledAt !== null || c24Count > config.c24.points);
 
   if (verified && user !== null && user.isActive) {
-    // Never accept a valid password on a disabled account.
+    // Never accept a valid password on a disabled account (no refund: it stays counted).
     if (disabledNow) return { kind: 'disabled', retryAfterSec: config.c24.windowS };
+    // B/B2/C1/C24 were reserved before verify (parallel-race guard) but count
+    // FAILED attempts only (standard section 1): give this attempt's 1 point
+    // back. Never G (failures only already), never on invalid/blocked/disabled.
+    if (useIpLimiters) {
+      const b2 = cur.b2(ip);
+      if (b2 !== null) await store.refund(b2);
+      const b = cur.b(ip);
+      if (b !== null) await store.refund(b);
+    }
+    await store.refund(cur.c24(accountRef));
+    await store.refund(cur.c1(curGen, accountRef));
     for (const k of readKeys) {
       await store.reset(k.a(gen.get(k) as number, acct.get(k) as string, ipKey));
     }

@@ -34,6 +34,18 @@ describe('writeAudit', () => {
     });
   });
 
+  it('accepts userId null (unauthenticated actor) and writes it as NULL', async () => {
+    const { prisma, rows } = makePrisma();
+    await writeAudit(prisma as never, {
+      userId: null,
+      action: 'auth.login_failed',
+      targetType: 'user',
+      ip: '10.0.0.1',
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: null, action: 'auth.login_failed', ip: '10.0.0.1' });
+  });
+
   it('omits targetId/ip/metadata when not provided (no explicit undefined keys)', async () => {
     const { prisma, rows } = makePrisma();
     await writeAudit(prisma as never, {
