@@ -9,10 +9,10 @@ import { verifyPassword } from '@/lib/password';
 import { signMobileToken } from '@/lib/mobile-token';
 import {
   checkLoginRateLimit,
-  clientIp,
   getRateLimitStore,
   recordLoginSuccess,
 } from '@/server/rate-limit';
+import { getClientIp } from '@/server/login-throttle/client-ip';
 
 export const runtime = 'nodejs';
 
@@ -29,7 +29,7 @@ function invalid(): Response {
 
 export async function POST(req: Request): Promise<Response> {
   const store = getRateLimitStore();
-  const ip = clientIp(req);
+  const ip = getClientIp(req) ?? 'unknown';
 
   let body: unknown;
   try {

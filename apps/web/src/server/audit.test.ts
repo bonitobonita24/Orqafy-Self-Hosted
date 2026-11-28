@@ -62,8 +62,15 @@ describe('writeAudit', () => {
 });
 
 describe('auditIp', () => {
-  it('returns the client IP from the request headers', () => {
-    const req = new Request('http://x/', { headers: { 'x-forwarded-for': '198.51.100.9' } });
+  it('returns the TCP peer stamped by the custom server', () => {
+    const req = new Request('http://x/', { headers: { 'x-orqafy-peer-ip': '198.51.100.9' } });
+    expect(auditIp(req)).toBe('198.51.100.9');
+  });
+
+  it('ignores a client-sent X-Forwarded-For (forged audit IP)', () => {
+    const req = new Request('http://x/', {
+      headers: { 'x-orqafy-peer-ip': '198.51.100.9', 'x-forwarded-for': '6.6.6.6' },
+    });
     expect(auditIp(req)).toBe('198.51.100.9');
   });
 

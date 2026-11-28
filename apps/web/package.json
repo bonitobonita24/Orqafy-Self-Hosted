@@ -11,9 +11,9 @@
     }
   },
   "scripts": {
-    "dev": "next dev -p 56483",
+    "dev": "node server.mjs",
     "build": "next build",
-    "start": "next start -p 56483",
+    "start": "node server.mjs --prod",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

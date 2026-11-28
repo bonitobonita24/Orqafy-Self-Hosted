@@ -10,10 +10,10 @@
 import { z } from 'zod';
 import {
   checkLoginRateLimit,
-  clientIp,
   recordLoginSuccess,
   type RateLimitStore,
 } from './rate-limit';
+import { getClientIp } from './login-throttle/client-ip';
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -50,7 +50,7 @@ export async function authorizeCredentials(
   request: Request,
 ): Promise<AuthorizedUser | null> {
   const parsed = credentialsSchema.safeParse(raw);
-  const ip = clientIp(request);
+  const ip = getClientIp(request) ?? 'unknown';
   const email = parsed.success ? parsed.data.email.trim().toLowerCase() : null;
 
   // Brute-force gate BEFORE any DB work (per-IP always, per-email on failures)
