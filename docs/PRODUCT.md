@@ -80,6 +80,15 @@ recovery path for a forgotten password. There is **no email-based reset** (LAN-f
 assumed). Any password change or reset signs the user out everywhere: older mobile tokens and web
 sessions stop working.
 
+**Login protection (D-41):** wrong-password attempts are counted per account and per network. Five wrong
+tries on one account from the same network lock that account there for 30 minutes, and 30 wrong tries from
+one network lock every login from that network for 30 minutes (up to 2 hours if it keeps happening). Ten
+wrong tries on one account from anywhere lock it for 1 hour, and 50 in a day switch off password login for
+that account until an admin with `manage_users` resets the password. People already signed in are never
+logged out by a lock, and a device that signed in to that account before can still sign in during a network
+lock. It works fully offline (no Cloudflare or captcha); an admin can lift an account lock early with a
+written reason, and every lock and unlock is recorded in the audit log.
+
 ---
 
 ## Core Entities

@@ -536,3 +536,25 @@ switched (W4a); data migrated with rclone, 4/4 objects, 0 differences. Old `orqa
 rollback. Open: NFS behaviour test on the NAS (plan R2). Resolved by owner 2026-11-21: PRODUCT.md wording applied,
 customer object console (decided: none shipped), NOTICE attribution (decided: NOTICE file only). Source: owner, 2026-11-09.
 
+### D-41 · Login throttling: one module, offline, no Turnstile (owner decisions 2026-11-28)
+**Context:** ORQ-69. Fleet standard `~/.claude/library/login-throttling-standard.md` v1.1 adapted for an offline,
+single-org install (D-5 no tenant segment; D-37 no email reset). Live hole found: on a direct LAN install a
+client-sent `X-Forwarded-For` reaches the app untouched, so every per-IP limiter is bypassable. Plan:
+`docs/plans/ORQ-69-login-throttling.md`.
+**Decision (owner, 2026-11-28):**
+1. No Turnstile/Cloudflare. 10 fails/1 h on an account from any IP -> 1 h account lock; 50 fails/24 h -> password
+   login switched off until an admin with `manage_users` resets the password. Global spike mode tightens limiter A instead.
+2. Valkey outage -> in-memory fallback enforcing the SAME limits plus an ERROR log. Admin logins are not refused.
+   No code path fails open.
+3. Signed trusted-device cookie (90 days, bound to user id + `passwordChangedAt`) bypasses the IP locks B/B2 only,
+   never A, C1, C24 or G.
+**Also approved:** custom `apps/web/server.mjs` (`node server.mjs` for dev/start) so the peer address is set by the
+server and not by the client. Incompatible with `output: 'standalone'` (not used). The owner restarts the dev pane.
+**Deviations from the standard (plan Risks):** no Turnstile (above); admin password reset clears C24 + the disable
+flag (D-37 "disabled until reset"; the standard says reset does not clear C); no MFA step-up on unlock (no MFA in the
+app), so `manage_users` + written reason + 20/day cap instead; no manual IP (B) unlock (expires in <= 2 h, no
+tech-support tier in single-org); no notify-owner email (no SMTP, D-37), audit + ERROR log + spike-mode audit stand in;
+mobile has no device token yet, so B can lock a CGNAT carrier IP for mobile (follow-up); per-process memory counters
+mean N replicas get N times the points (single replica today).
+**Consequence:** PRODUCT.md "Login protection (D-41)" paragraph added. Tasks 0-10 on `feat/login-throttling`.
+Source: owner, 2026-11-28.
