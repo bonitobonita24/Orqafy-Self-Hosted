@@ -6,7 +6,7 @@ Not a decisions log — owner-gated `[WHAT]`s live in `PENDING_DECISIONS.md`.
 
 ## 🔴 / 🟡 Open
 
-- 🟡 **ORQ-69 · Login throttling (D-41)** — plan docs/plans/ORQ-69-login-throttling.md on feat/login-throttling; tasks 0–10. source: owner 2026-11-28 (fleet standard 2026-11-26)
+- ✅ **ORQ-69 · Login throttling (D-41)** — plan docs/plans/ORQ-69-login-throttling.md on feat/login-throttling; tasks 0–10. source: owner 2026-11-28 (fleet standard 2026-11-26) **DONE 2026-11-28 on `feat/login-throttling` (not merged to main — owner call):** suite 460/461 (1 Valkey-only skip), typecheck + lint + auth-route inventory green; live dev check on `node server.mjs`: 5×invalid → 6th 429 `Retry-After: 1800`, spoofed XFF still 429, cross-site 403, mobile wrong pw 401; browser shows "Too many attempts. Try again in 30 minutes." Migration `20261128090000_user_password_login_disabled` applied to dev DB.
   **STATUS:** tasks 0–8 built and merged on the branch (suite, typecheck, lint, inventory gate green); PARTIAL until task 9 checker pass + task 10 PM live check (6 bad logins -> 429 copy, signed-in tab survives, admin unlock).
 - 🟡 **ORQ-69 follow-up · Mobile device token so carrier IPs skip the IP lock** — mobile has no trusted-device token yet, so limiter B/B2 can lock a CGNAT carrier IP for every mobile user behind it. Done = mobile login issues/accepts a signed device token (same B/B2-only bypass as the web cookie, D-41) + test. `source: agent-found 2026-11-28`
 - 🟡 **ORQ-69 follow-up · `effect` ReDoS advisory via `@hookform/resolvers`** — transitive `effect` < 3.22.1 is flagged. Done = a pnpm override `effect >=3.22.1` in the root package.json, `pnpm install` + web suite/typecheck/build green, `pnpm audit` no longer lists it. `source: agent-found 2026-11-28`
