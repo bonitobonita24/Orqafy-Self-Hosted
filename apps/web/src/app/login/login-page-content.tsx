@@ -16,6 +16,7 @@ import {
 } from '@orqafy/ui';
 import { OrqafyWordmark } from '@/components/orqafy-wordmark';
 import { trpc } from '@/trpc/react';
+import { loginErrorMessage } from './login-error';
 
 export default function LoginPageContent() {
   const router = useRouter();
@@ -34,8 +35,9 @@ export default function LoginPageContent() {
     setError(null);
     const res = await signIn('credentials', { email, password, redirect: false });
     setLoading(false);
-    if (res?.error !== undefined && res.error !== null) {
-      setError('Invalid email or password.');
+    const message = loginErrorMessage(res);
+    if (message !== null) {
+      setError(message);
       return;
     }
     router.push('/dashboard');

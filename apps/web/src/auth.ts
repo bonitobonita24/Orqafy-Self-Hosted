@@ -2,17 +2,14 @@
 // Powerbyte/universal creds; the operator's admin is created at first-run). JWT
 // sessions (no DB session store needed for a credentials-only, single-org app).
 //
-// Brute-force gate (audit H-3): authorize() is a thin wire-up over
-// `authorizeCredentials` (server/credentials-auth.ts), which runs the SAME
-// rate-limit store/logic the mobile bearer-login route uses — so the cookie
-// login path can no longer be brute-forced while the bearer path is guarded.
+// Brute-force gate (ORQ-69 D-41): ALL throttling + the single password check run in the
+// POST wrapper (app/api/auth/[...nextauth]/route.ts -> login-throttle/web-login.ts).
+// authorize() is thin: it only reads that verdict (credentials-auth.ts) and returns the
+// user or null (ONE uniform CredentialsSignin failure).
 import NextAuth, { type NextAuthResult } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
-import { prisma } from '@orqafy/db';
 import { authConfig } from './auth.config';
-import { verifyPassword } from './lib/password';
-import { authorizeCredentials } from './server/credentials-auth';
-import { getRateLimitStore } from './server/rate-limit';
+import { authorizeFromThrottle } from './server/credentials-auth';
 
 // Explicit annotations via NextAuthResult: pnpm's nested node_modules make the
 // inferred destructured types non-portable (TS2742) otherwise — this is the
@@ -22,16 +19,7 @@ const nextAuth = NextAuth({
   providers: [
     Credentials({
       credentials: { email: {}, password: {} },
-      authorize: (raw, request) =>
-        authorizeCredentials(
-          {
-            store: getRateLimitStore(),
-            findUserByEmail: (email) => prisma.user.findUnique({ where: { email } }),
-            verifyPassword,
-          },
-          raw,
-          request,
-        ),
+      authorize: () => authorizeFromThrottle(),
     }),
   ],
   callbacks: {
