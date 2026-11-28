@@ -49,6 +49,9 @@ vi.mock('ioredis', () => {
     del() {
       return this.send(1);
     }
+    set() {
+      return this.send('OK');
+    }
   }
   return { Redis };
 });
@@ -59,7 +62,7 @@ import { createValkeyStore } from './rate-limit-valkey-store';
 describe('createValkeyStore (not-yet-connected client)', () => {
   it('serves the first hit from Valkey without falling back', async () => {
     state.healthy = true;
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fallback = createMemoryStore();
     const store = withMemoryFallback(createValkeyStore('redis://x'), fallback);
     const res = await store.hit('k', 1000);
@@ -79,7 +82,7 @@ describe('createValkeyStore (not-yet-connected client)', () => {
 
   it('still falls back when Valkey is genuinely down', async () => {
     state.healthy = false;
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fallback = createMemoryStore();
     const store = withMemoryFallback(createValkeyStore('redis://x'), fallback);
     const res = await store.hit('k2', 1000);

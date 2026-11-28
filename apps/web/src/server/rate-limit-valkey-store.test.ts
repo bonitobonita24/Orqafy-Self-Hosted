@@ -63,6 +63,11 @@ function fakeRedisClient(now: () => number = Date.now): MinimalRedisClient {
       data.delete(key);
       return Promise.resolve(existed ? 1 : 0);
     },
+
+    set(key: string, _value: string, _px: 'PX', ms: number) {
+      data.set(key, { value: 1, expiresAt: now() + ms });
+      return Promise.resolve('OK');
+    },
   };
 }
 
@@ -135,6 +140,7 @@ describe('createValkeyStoreFromClient', () => {
       get: () => Promise.reject(new Error('ECONNREFUSED')),
       pttl: () => Promise.reject(new Error('ECONNREFUSED')),
       del: () => Promise.reject(new Error('ECONNREFUSED')),
+      set: () => Promise.reject(new Error('ECONNREFUSED')),
     };
     const store = createValkeyStoreFromClient(client);
 
