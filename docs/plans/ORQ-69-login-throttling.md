@@ -5,7 +5,7 @@
 **Authority:** `~/.claude/library/login-throttling-standard.md` v1.1, overridden by owner decisions 2026-11-28
 (no Turnstile/Cloudflare; Valkey outage = memory fallback with SAME limits + ERROR; trusted-device cookie
 bypasses B/B2 only). D-5 single-org: no tenant segment anywhere. D-37: no email reset; admin reset is recovery.
-**Decision to log:** D-39 (this plan) in `docs/DECISIONS_LOG.md`.
+**Decision to log:** D-41 (this plan) in `docs/DECISIONS_LOG.md`.
 
 ## Goal / done-definition
 
@@ -38,7 +38,7 @@ that account without a SCAN. The old keys expire on their own TTL. Trusted-devic
 
 **Proposed `docs/PRODUCT.md` text** (PM proposes, owner pastes under "Passwords (D-37)"; agents do NOT edit PRODUCT.md):
 
-> **Login protection (D-39):** wrong-password attempts are counted per account and per network. Five wrong
+> **Login protection (D-41):** wrong-password attempts are counted per account and per network. Five wrong
 > tries on one account from the same network lock that account there for 30 minutes, and 30 wrong tries from
 > one network lock every login from that network for 30 minutes (up to 2 hours if it keeps happening). Ten
 > wrong tries on one account from anywhere lock it for 1 hour, and 50 in a day switch off password login for
@@ -81,7 +81,7 @@ that account without a SCAN. The old keys expire on their own TTL. Trusted-devic
 - `deploy/compose/dev/docker-compose.infra.yml`: valkey `--maxmemory-policy noeviction`.
 - `.env.example`: `LOGIN_THROTTLE_*` block; removes `TRUSTED_PROXY_HOPS`, `MOBILE_LOGIN_*`, `CHANGE_PASSWORD_*`.
 - `.github/workflows/ci.yml` (+ inventory script step).
-- Governance: `docs/DECISIONS_LOG.md` D-39, `docs/IMPLEMENTATION_MAP.md`, `docs/CHANGELOG_AI.md`, `docs/TASK_QUEUE.md`.
+- Governance: `docs/DECISIONS_LOG.md` D-41, `docs/IMPLEMENTATION_MAP.md`, `docs/CHANGELOG_AI.md`, `docs/TASK_QUEUE.md`.
 
 **Consumers of changed contracts (regression net)**
 - `clientIp` → `getClientIp`, 6 importers: `server/audit.ts` (`auditIp`), `server/context.ts`, `app/api/photos/[id]/route.ts`, `app/api/media/[id]/route.ts`, `app/api/mobile/login/route.ts`, `server/credentials-auth.ts`. Tests: `audit.test.ts`, `context.test.ts`, `rate-limit.test.ts`, `credentials-auth.test.ts`, `app/api/media/[id]/route.test.ts`.
@@ -212,7 +212,7 @@ Commands: `pnpm --filter @orqafy/web test -- <path>`, `pnpm --filter @orqafy/web
    - changePassword: `attemptPassword({ action:'changepw', userId: ctx.userId, ip: ctx.ip })`, with an extra per-user cap (A key with ip=`session`). `blocked` → TOO_MANY_REQUESTS with the existing message.
    Load: `test-driven-development`, `secure-code-guardian`. Done/verify: DoD-11 green, `grep -rn "checkLoginRateLimit\|recordLoginSuccess\|checkChangePasswordRateLimit" apps/web/src` empty, full suite green. **FAIL:** stop with the list of red tests. complexity: 4/10
 
-8. [ ] **Gates + docs** (after 4, 6, 7). Files: `scripts/check-auth-route-inventory.sh`, `.github/workflows/ci.yml`, `.env.example`, `docs/DECISIONS_LOG.md` (D-39: the owner overrides 1–3 verbatim + the deviations listed in Risks), `docs/IMPLEMENTATION_MAP.md`, `docs/CHANGELOG_AI.md` (attribution CLAUDE_CODE), `docs/TASK_QUEUE.md` (ORQ-69 PARTIAL + agent-found follow-ups).
+8. [ ] **Gates + docs** (after 4, 6, 7). Files: `scripts/check-auth-route-inventory.sh`, `.github/workflows/ci.yml`, `.env.example`, `docs/DECISIONS_LOG.md` (D-41: the owner overrides 1–3 verbatim + the deviations listed in Risks), `docs/IMPLEMENTATION_MAP.md`, `docs/CHANGELOG_AI.md` (attribution CLAUDE_CODE), `docs/TASK_QUEUE.md` (ORQ-69 PARTIAL + agent-found follow-ups).
    - The script: every `apps/web/src/**/route.ts` and `server/routers/*.ts` that matches `/password|otp|passcode/i` in an input schema must import from `login-throttle`, with an explicit allowlist for `users.ts` resetPassword/create (admin sets a password and verifies none) and `setup.ts`. Exit 1 on a miss.
    Load: none beyond the project CLAUDE.md. Done/verify:
    - The script exits 0 on the branch, and exits 1 on a scratch copy where the import is removed from `mobile/login/route.ts` (diff the mutated copy vs pristine, then restore).
@@ -227,7 +227,7 @@ Commands: `pnpm --filter @orqafy/web test -- <path>`, `pnpm --filter @orqafy/web
 
 - **Live hole today (fixed by T1):** on a direct LAN install (no proxy), a client-sent `X-Forwarded-For` reaches the app untouched (Next 15.5 `??=`), and `clientIp()` trusts the right-most entry. Every per-IP limiter can be bypassed with a rotating header, and audit IPs are forgeable. Behind Traefik/Pangolin with `TRUSTED_PROXY_HOPS=1`, the right-most entry is the proxy's own address, so every user shares one IP bucket. T1 closes both.
 - **Custom server (`server.mjs`) changes the start command** for dev and any future prod image. It is incompatible with `output: 'standalone'` (Next docs), which is not used today. It disables Automatic Static Optimization (pages-router only, so minor for this App Router app). The owner must restart the dev pane. If the owner rejects the custom server, the only offline alternative is "always run behind the bundled Traefik, which overwrites XFF". That is a `[WHAT]`.
-- **Deviations from the standard, recorded in D-39:**
+- **Deviations from the standard, recorded in D-41:**
   - No Turnstile; C10 → 1 h lock and G → stricter A instead (owner).
   - Valkey outage keeps admin logins allowed and uses memory with the same limits (owner). Per-process counters mean a multi-replica deploy gets N× the points. Single replica today; documented.
   - Admin password reset clears C24 + the disable flag. Required by D-37's "disabled until reset"; the standard says reset does not clear C.
