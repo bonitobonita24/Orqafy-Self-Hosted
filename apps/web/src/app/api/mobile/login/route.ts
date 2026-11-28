@@ -1,76 +1,71 @@
 // Mobile login endpoint — issues a stateless bearer token (60d, HS256) for the
-// Expo app. This MIRRORS the Auth.js Credentials authorize() exactly (zod-parse
-// → lowercased email → isActive gate → bcrypt verify) so the cookie path and the
-// bearer path cannot diverge. Runs on the Node runtime because bcrypt + Prisma
-// are not edge-compatible.
+// Expo app. Every password check goes through the ORQ-69 throttle engine
+// (`attemptPassword`, D-41): atomic limiters A/B/B2/C1/C24/G are consumed BEFORE
+// the single bcrypt compare, so a locked account never reaches bcrypt and the
+// 6th bad password gets 429 + Retry-After. Runs on the Node runtime because
+// bcrypt + Prisma are not edge-compatible.
+//
+// No Origin/CSRF check here (unlike the cookie login): this is a bearer login
+// with no ambient cookie, so a cross-site page has nothing to ride on.
 import { z } from 'zod';
 import { prisma } from '@orqafy/db';
-import { verifyPassword } from '@/lib/password';
-import { signMobileToken } from '@/lib/mobile-token';
-import {
-  checkLoginRateLimit,
-  getRateLimitStore,
-  recordLoginSuccess,
-} from '@/server/rate-limit';
-import { getClientIp } from '@/server/login-throttle/client-ip';
+import { signMobileToken } from '../../../../lib/mobile-token';
+import { getClientIp } from '../../../../server/login-throttle/client-ip';
+import { attemptPassword } from '../../../../server/login-throttle/engine';
+import { createPrismaAttemptDeps } from '../../../../server/login-throttle/prisma-deps';
 
 export const runtime = 'nodejs';
+
+/** A login body is two short strings; anything bigger is rejected uncounted. */
+const MAX_BODY_BYTES = 8 * 1024;
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-// Uniform 401 — NEVER distinguish "no such user" from "wrong password"
+// Uniform 401 — NEVER distinguish "no such user" / "inactive" / "wrong password"
 // (prevents user-enumeration; security.md — generic auth error).
 function invalid(): Response {
   return Response.json({ error: 'Invalid credentials' }, { status: 401 });
 }
 
+function tooMany(retryAfterSec: number): Response {
+  return Response.json(
+    { error: 'Too many attempts' },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSec) } },
+  );
+}
+
 export async function POST(req: Request): Promise<Response> {
-  const store = getRateLimitStore();
-  const ip = getClientIp(req) ?? 'unknown';
+  const declared = Number(req.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return invalid();
 
   let body: unknown;
   try {
-    body = await req.json();
+    const text = await req.text();
+    if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) return invalid();
+    body = JSON.parse(text);
   } catch {
     return invalid();
   }
 
   const parsed = loginSchema.safeParse(body);
-  const email = parsed.success ? parsed.data.email.trim().toLowerCase() : null;
+  if (!parsed.success) return invalid();
 
-  // Brute-force gate BEFORE any DB work (per-IP always, per-email on failures).
-  const rl = await checkLoginRateLimit(store, { ip, email });
-  if (!rl.allowed) {
-    return Response.json(
-      { error: 'Too many attempts' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } },
-    );
-  }
+  const result = await attemptPassword(createPrismaAttemptDeps(prisma), {
+    action: 'mobile',
+    ip: getClientIp(req),
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
 
-  if (!parsed.success || email === null) return invalid();
+  if (result.kind === 'blocked' || result.kind === 'disabled') return tooMany(result.retryAfterSec);
+  if (result.kind !== 'ok') return invalid();
 
-  // The per-email attempt counter was already incremented atomically inside
-  // checkLoginRateLimit above — no separate "record a failure" step needed
-  // (or possible to race) here.
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (user === null || !user.isActive) {
-    return invalid();
-  }
-
-  const ok = await verifyPassword(parsed.data.password, user.passwordHash);
-  if (!ok) {
-    return invalid();
-  }
-
-  // Success — clear the email failure counter (email is non-null here).
-  await recordLoginSuccess(store, email);
-
-  const token = await signMobileToken(user.id);
+  const token = await signMobileToken(result.user.id);
   return Response.json({
     token,
-    user: { id: user.id, name: user.name, email: user.email },
+    user: { id: result.user.id, name: result.user.name, email: result.user.email },
   });
 }
