@@ -24,6 +24,12 @@ function frozenStore(): RateLimitStore {
   return createMemoryStore(() => 1_000_000);
 }
 
+/** A store whose every method rejects — models a dead Valkey / broken limiter. */
+function rejectingStore(msg: string): RateLimitStore {
+  const fail = (): Promise<never> => Promise.reject(new Error(msg));
+  return { hit: fail, peek: fail, reset: fail, consume: fail, lock: fail, lockTtl: fail, incr: fail };
+}
+
 describe('rate-limit', () => {
   it('allows IP attempts under the limit and blocks the (IP_MAX+1)th', async () => {
     const store = frozenStore();
@@ -167,35 +173,19 @@ describe('rate-limit', () => {
     expect((await store.peek(key))?.count).toBe(1);
   });
 
-  it('fails open when the store throws (never blocks a legit login)', async () => {
-    const throwingStore: RateLimitStore = {
-      hit(): Promise<{ count: number; resetAt: number }> {
-        return Promise.reject(new Error('store down'));
-      },
-      peek(): Promise<{ count: number; resetAt: number } | null> {
-        return Promise.reject(new Error('store down'));
-      },
-      reset(): Promise<void> {
-        return Promise.reject(new Error('store down'));
-      },
-    };
-
-    const rl = await checkLoginRateLimit(throwingStore, {
-      ip: '203.0.113.99',
-      email: 'someone@example.com',
-    });
-    expect(rl.allowed).toBe(true);
-    expect(rl.retryAfterSec).toBe(0);
+  it('FAILS CLOSED (D-41): a store error propagates, it never returns allowed:true', async () => {
+    await expect(
+      checkLoginRateLimit(rejectingStore('store down'), {
+        ip: '203.0.113.99',
+        email: 'someone@example.com',
+      }),
+    ).rejects.toThrow('store down');
   });
 });
 
 describe('withMemoryFallback', () => {
   function throwingStore(): RateLimitStore {
-    return {
-      hit: () => Promise.reject(new Error('valkey down')),
-      peek: () => Promise.reject(new Error('valkey down')),
-      reset: () => Promise.reject(new Error('valkey down')),
-    };
+    return rejectingStore('valkey down');
   }
 
   it('falls back to the fallback store on hit() when primary throws', async () => {
@@ -269,16 +259,10 @@ describe('checkPhotoUploadRateLimit', () => {
     expect((await checkLoginRateLimit(store, { ip: 'u1', email: null })).allowed).toBe(true);
   });
 
-  it('fails open when the store throws', async () => {
-    const throwingStore: RateLimitStore = {
-      hit: () => Promise.reject(new Error('store down')),
-      peek: () => Promise.reject(new Error('store down')),
-      reset: () => Promise.reject(new Error('store down')),
-    };
-    expect(await checkPhotoUploadRateLimit(throwingStore, 'u1')).toEqual({
-      allowed: true,
-      retryAfterSec: 0,
-    });
+  it('FAILS CLOSED (D-41): a store error propagates, it never returns allowed:true', async () => {
+    await expect(checkPhotoUploadRateLimit(rejectingStore('store down'), 'u1')).rejects.toThrow(
+      'store down',
+    );
   });
 });
 
@@ -331,16 +315,10 @@ describe('checkChangePasswordRateLimit', () => {
     expect(afterReset.allowed).toBe(true);
   });
 
-  it('fails open on a store error', async () => {
-    const throwingStore: RateLimitStore = {
-      hit: () => Promise.reject(new Error('boom')),
-      peek: () => Promise.reject(new Error('boom')),
-      reset: () => Promise.reject(new Error('boom')),
-    };
-    expect(await checkChangePasswordRateLimit(throwingStore, 'user-1')).toEqual({
-      allowed: true,
-      retryAfterSec: 0,
-    });
+  it('FAILS CLOSED (D-41): a store error propagates, it never returns allowed:true', async () => {
+    await expect(checkChangePasswordRateLimit(rejectingStore('boom'), 'user-1')).rejects.toThrow(
+      'boom',
+    );
   });
 });
 

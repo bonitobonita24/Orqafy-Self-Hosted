@@ -20,9 +20,11 @@
 //  - `createValkeyStore()` (rate-limit-valkey-store.ts) — Valkey/Redis-backed
 //    via a single Lua script (INCR + conditional PEXPIRE), atomic across
 //    instances and restart-durable. Selected by `getRateLimitStore()` when
-//    `VALKEY_URL` is set; wrapped to fail open to the in-memory store on any
-//    Valkey error (see `withMemoryFallback` below) so login availability never
-//    depends on Valkey being up.
+//    `VALKEY_URL` is set; wrapped by `withMemoryFallback` (below) so a Valkey
+//    error DEGRADES to the in-memory store, which enforces the SAME limits and
+//    logs an ERROR (owner decision D-41). Nothing here ever fails open: a limiter
+//    error either degrades to memory or propagates (the route returns 5xx) -
+//    it never turns into `allowed: true`.
 import 'server-only';
 import { createValkeyStore } from './rate-limit-valkey-store';
 
@@ -48,6 +50,28 @@ export interface RateLimitStore {
   hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
   peek(key: string): Promise<{ count: number; resetAt: number } | null>;
   reset(key: string): Promise<void>;
+  /**
+   * ATOMIC attempt-consume with lock (ORQ-69). One store call:
+   *  - if `lockKey` exists: return `blocked` with its remaining TTL, WITHOUT
+   *    incrementing `counterKey`;
+   *  - else INCR `counterKey` (window `windowMs` set on the first increment);
+   *  - if the new count is > `max`: set `lockKey` for `blockMs` and return
+   *    `blocked` (retryAfterMs = blockMs);
+   *  - else return unblocked with the count.
+   */
+  consume(
+    counterKey: string,
+    lockKey: string,
+    windowMs: number,
+    max: number,
+    blockMs: number,
+  ): Promise<{ blocked: boolean; count: number; retryAfterMs: number }>;
+  /** Set `key` as a lock for `ms` (overwrites any existing TTL). */
+  lock(key: string, ms: number): Promise<void>;
+  /** Remaining lock TTL in ms; 0 when the key is absent/expired. */
+  lockTtl(key: string): Promise<number>;
+  /** Same as `hit` - a fixed-window INCR, named for escalation/generation counters. */
+  incr(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
 }
 
 interface Entry {
@@ -63,91 +87,159 @@ interface Entry {
  * the Promise wrapping is only to satisfy the (genuinely async) interface
  * shared with the Valkey store.
  */
-export function createMemoryStore(now: () => number = Date.now): RateLimitStore {
+export const MEMORY_STORE_MAX_ENTRIES = 100_000;
+
+export function createMemoryStore(
+  now: () => number = Date.now,
+  maxEntries: number = MEMORY_STORE_MAX_ENTRIES,
+): RateLimitStore {
   const entries = new Map<string, Entry>();
+
+  /**
+   * Bound the Map. When inserting a NEW key at capacity: prune expired
+   * entries first; if still full, drop the oldest-inserted entries (10% of
+   * the cap, so the O(n) scan is amortised) and log an ERROR - dropping a
+   * live counter weakens limiting, so it must be loud.
+   */
+  function makeRoom(t: number): void {
+    if (entries.size < maxEntries) return;
+    for (const [k, e] of entries) {
+      if (e.expiresAt <= t) entries.delete(k);
+    }
+    if (entries.size < maxEntries) return;
+    const drop = Math.max(1, Math.floor(maxEntries / 10));
+    let dropped = 0;
+    for (const k of entries.keys()) {
+      entries.delete(k);
+      if (++dropped >= drop) break;
+    }
+    console.error(
+      `[rate-limit] in-memory store full (${maxEntries} live entries); dropped ${dropped} oldest counters - limiting is degraded`,
+    );
+  }
+
+  function live(key: string, t: number): Entry | undefined {
+    const e = entries.get(key);
+    if (e === undefined) return undefined;
+    if (e.expiresAt <= t) {
+      entries.delete(key);
+      return undefined;
+    }
+    return e;
+  }
+
+  function hitSync(key: string, windowMs: number): { count: number; resetAt: number } {
+    const t = now();
+    const existing = live(key, t);
+    if (existing === undefined) {
+      makeRoom(t);
+      const expiresAt = t + windowMs;
+      entries.set(key, { count: 1, expiresAt });
+      return { count: 1, resetAt: expiresAt };
+    }
+    existing.count += 1;
+    return { count: existing.count, resetAt: existing.expiresAt };
+  }
 
   return {
     hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }> {
-      const t = now();
-      const existing = entries.get(key);
-      if (existing === undefined || existing.expiresAt <= t) {
-        // Start a fresh window.
-        const expiresAt = t + windowMs;
-        entries.set(key, { count: 1, expiresAt });
-        return Promise.resolve({ count: 1, resetAt: expiresAt });
-      }
-      existing.count += 1;
-      return Promise.resolve({ count: existing.count, resetAt: existing.expiresAt });
+      return Promise.resolve(hitSync(key, windowMs));
+    },
+
+    incr(key: string, windowMs: number): Promise<{ count: number; resetAt: number }> {
+      return Promise.resolve(hitSync(key, windowMs));
     },
 
     peek(key: string): Promise<{ count: number; resetAt: number } | null> {
-      const t = now();
-      const existing = entries.get(key);
-      if (existing === undefined) return Promise.resolve(null);
-      if (existing.expiresAt <= t) {
-        // Prune expired entry on read.
-        entries.delete(key);
-        return Promise.resolve(null);
-      }
-      return Promise.resolve({ count: existing.count, resetAt: existing.expiresAt });
+      const e = live(key, now());
+      return Promise.resolve(e === undefined ? null : { count: e.count, resetAt: e.expiresAt });
     },
 
     reset(key: string): Promise<void> {
       entries.delete(key);
       return Promise.resolve();
     },
+
+    consume(counterKey, lockKey, windowMs, max, blockMs) {
+      const t = now();
+      const lock = live(lockKey, t);
+      if (lock !== undefined) {
+        const c = live(counterKey, t);
+        return Promise.resolve({
+          blocked: true,
+          count: c?.count ?? 0,
+          retryAfterMs: lock.expiresAt - t,
+        });
+      }
+      const { count } = hitSync(counterKey, windowMs);
+      if (count > max) {
+        entries.delete(lockKey);
+        makeRoom(t);
+        entries.set(lockKey, { count: 1, expiresAt: t + blockMs });
+        return Promise.resolve({ blocked: true, count, retryAfterMs: blockMs });
+      }
+      return Promise.resolve({ blocked: false, count, retryAfterMs: 0 });
+    },
+
+    lock(key, ms) {
+      const t = now();
+      entries.delete(key);
+      makeRoom(t);
+      entries.set(key, { count: 1, expiresAt: t + ms });
+      return Promise.resolve();
+    },
+
+    lockTtl(key) {
+      const e = live(key, now());
+      return Promise.resolve(e === undefined ? 0 : e.expiresAt - now());
+    },
   };
 }
 
 /**
  * Wraps a primary store so that any error from `primary` (e.g. a Valkey
- * connection drop) falls back to `fallback` for that call instead of
- * rejecting. Chosen posture: FAIL-OPEN-TO-MEMORY-STORE, not fail-open-to-
- * allow-everything — a Valkey outage degrades to single-process in-memory
- * limiting (still enforced, just not cross-instance/durable) rather than
- * disabling rate limiting entirely. Login/upload availability must never
- * depend on Valkey being reachable. Logs once per process to avoid spamming
- * on every request during an outage.
+ * connection drop) is served by `fallback` for that call instead of rejecting.
+ *
+ * Owner decision D-41: a Valkey outage degrades to single-process in-memory
+ * limiting that enforces the SAME limits (still enforced, just not
+ * cross-instance/durable), logged at ERROR level so the operator sees it.
+ * It NEVER skips limiting. The ERROR line is throttled to one per 60 s per
+ * wrapper (per process) to avoid flooding logs during an outage. `now` is
+ * injectable for tests.
  */
 export function withMemoryFallback(
   primary: RateLimitStore,
   fallback: RateLimitStore,
+  now: () => number = Date.now,
 ): RateLimitStore {
-  let warned = false;
-  function warnOnce(err: unknown): void {
-    if (warned) return;
-    warned = true;
-    console.warn(
-      '[rate-limit] Valkey store failed; falling back to in-memory limiting for this process:',
+  const LOG_EVERY_MS = 60_000;
+  let lastLoggedAt: number | null = null;
+  function logError(err: unknown): void {
+    const t = now();
+    if (lastLoggedAt !== null && t - lastLoggedAt < LOG_EVERY_MS) return;
+    lastLoggedAt = t;
+    console.error(
+      '[rate-limit] Valkey store failed; ENFORCING THE SAME LIMITS from the in-memory fallback for this process (not shared across instances, lost on restart):',
       err,
     );
   }
+  async function run<T>(op: (s: RateLimitStore) => Promise<T>): Promise<T> {
+    try {
+      return await op(primary);
+    } catch (err) {
+      logError(err);
+      return op(fallback);
+    }
+  }
 
   return {
-    async hit(key, windowMs) {
-      try {
-        return await primary.hit(key, windowMs);
-      } catch (err) {
-        warnOnce(err);
-        return fallback.hit(key, windowMs);
-      }
-    },
-    async peek(key) {
-      try {
-        return await primary.peek(key);
-      } catch (err) {
-        warnOnce(err);
-        return fallback.peek(key);
-      }
-    },
-    async reset(key) {
-      try {
-        await primary.reset(key);
-      } catch (err) {
-        warnOnce(err);
-        await fallback.reset(key);
-      }
-    },
+    hit: (key, windowMs) => run((s) => s.hit(key, windowMs)),
+    peek: (key) => run((s) => s.peek(key)),
+    reset: (key) => run((s) => s.reset(key)),
+    consume: (c, l, w, m, b) => run((s) => s.consume(c, l, w, m, b)),
+    lock: (key, ms) => run((s) => s.lock(key, ms)),
+    lockTtl: (key) => run((s) => s.lockTtl(key)),
+    incr: (key, windowMs) => run((s) => s.incr(key, windowMs)),
   };
 }
 
@@ -181,8 +273,8 @@ export function resolveRateLimitBackendUrl(
  * Selects a Valkey-backed store when `resolveRateLimitBackendUrl()` resolves
  * a URL (multi-instance / restart-durable limiting), else the in-memory
  * store (v1 posture, e.g. local dev with no Valkey configured). A Valkey
- * store is always wrapped with `withMemoryFallback` — see that function's
- * doc comment for the fail-open posture and rationale.
+ * store is always wrapped with `withMemoryFallback` - see that function's
+ * doc comment for the D-41 degrade-to-memory (same limits, ERROR log) posture.
  */
 export function getRateLimitStore(): RateLimitStore {
   const existing = globalForRateLimit.orqafyRateLimitStore;
@@ -195,8 +287,8 @@ export function getRateLimitStore(): RateLimitStore {
     try {
       store = withMemoryFallback(createValkeyStore(valkeyUrl), memory);
     } catch (err) {
-      console.warn(
-        '[rate-limit] failed to construct the Valkey store; using in-memory limiting:',
+      console.error(
+        '[rate-limit] failed to construct the Valkey store; ENFORCING THE SAME LIMITS from in-memory limiting:',
         err,
       );
       store = memory;
@@ -240,34 +332,30 @@ function emailKey(email: string): string {
  *   single atomic `hit()` up front — exactly like the IP counter — closes
  *   that window: the count every racing request observes already reflects
  *   every other racing request's hit.
- * - FAIL-OPEN: any store error returns `allowed: true` (never block a legit
- *   login because the limiter is unhealthy).
+ * - FAIL-CLOSED (D-41): there is NO catch here. A store error propagates (the
+ *   route answers 5xx); it is never converted to `allowed: true`. Valkey
+ *   outages are absorbed one layer down by `withMemoryFallback`.
  */
 export async function checkLoginRateLimit(
   store: RateLimitStore,
   args: { ip: string; email: string | null },
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  try {
-    // Atomic increment+check — no separate read-then-write, so concurrent
-    // requests from the same IP can never both observe a count under the
-    // limit and both proceed.
-    const ipHit = await store.hit(ipKey(args.ip), WINDOW_SEC * 1000);
-    if (ipHit.count > IP_MAX) {
+  // Atomic increment+check — no separate read-then-write, so concurrent
+  // requests from the same IP can never both observe a count under the
+  // limit and both proceed.
+  const ipHit = await store.hit(ipKey(args.ip), WINDOW_SEC * 1000);
+  if (ipHit.count > IP_MAX) {
+    return { allowed: false, retryAfterSec: WINDOW_SEC };
+  }
+
+  if (args.email !== null) {
+    const emailHit = await store.hit(emailKey(args.email), WINDOW_SEC * 1000);
+    if (emailHit.count > EMAIL_MAX) {
       return { allowed: false, retryAfterSec: WINDOW_SEC };
     }
-
-    if (args.email !== null) {
-      const emailHit = await store.hit(emailKey(args.email), WINDOW_SEC * 1000);
-      if (emailHit.count > EMAIL_MAX) {
-        return { allowed: false, retryAfterSec: WINDOW_SEC };
-      }
-    }
-
-    return { allowed: true, retryAfterSec: 0 };
-  } catch (err) {
-    console.warn('[rate-limit] checkLoginRateLimit failed open:', err);
-    return { allowed: true, retryAfterSec: 0 };
   }
+
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 // ── Site-photo upload limiter (F3) ─────────────────────────────────────────
@@ -278,23 +366,18 @@ const PHOTO_UPLOAD_WINDOW_SEC = Number(process.env.PHOTO_UPLOAD_WINDOW_SEC) || 6
 
 /**
  * Count one photo-upload attempt for `userId` and decide whether it may
- * proceed. Called after auth, BEFORE the body is buffered. FAIL-OPEN like the
- * login limiter: a store error never blocks a legitimate upload.
+ * proceed. Called after auth, BEFORE the body is buffered. FAIL-CLOSED like the
+ * login limiter (D-41): a store error propagates, it is never an allow.
  */
 export async function checkPhotoUploadRateLimit(
   store: RateLimitStore,
   userId: string,
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  try {
-    const hit = await store.hit(`rl:photo:user:${userId}`, PHOTO_UPLOAD_WINDOW_SEC * 1000);
-    if (hit.count > PHOTO_UPLOAD_MAX) {
-      return { allowed: false, retryAfterSec: PHOTO_UPLOAD_WINDOW_SEC };
-    }
-    return { allowed: true, retryAfterSec: 0 };
-  } catch (err) {
-    console.warn('[rate-limit] checkPhotoUploadRateLimit failed open:', err);
-    return { allowed: true, retryAfterSec: 0 };
+  const hit = await store.hit(`rl:photo:user:${userId}`, PHOTO_UPLOAD_WINDOW_SEC * 1000);
+  if (hit.count > PHOTO_UPLOAD_MAX) {
+    return { allowed: false, retryAfterSec: PHOTO_UPLOAD_WINDOW_SEC };
   }
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 /**
@@ -336,24 +419,18 @@ function changePasswordKey(userId: string): string {
 /**
  * Decide whether a `changePassword` attempt may proceed. Called BEFORE the
  * current-password bcrypt check (gate-first, same posture as
- * `checkLoginRateLimit`). FAIL-OPEN: any store error returns `allowed: true`
- * (never block a legitimate password change because the limiter is
- * unhealthy).
+ * `checkLoginRateLimit`). FAIL-CLOSED (D-41): a store error propagates; it is
+ * never converted to `allowed: true`.
  */
 export async function checkChangePasswordRateLimit(
   store: RateLimitStore,
   userId: string,
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
-  try {
-    const hit = await store.hit(changePasswordKey(userId), CHANGE_PASSWORD_WINDOW_SEC * 1000);
-    if (hit.count > CHANGE_PASSWORD_MAX) {
-      return { allowed: false, retryAfterSec: CHANGE_PASSWORD_WINDOW_SEC };
-    }
-    return { allowed: true, retryAfterSec: 0 };
-  } catch (err) {
-    console.warn('[rate-limit] checkChangePasswordRateLimit failed open:', err);
-    return { allowed: true, retryAfterSec: 0 };
+  const hit = await store.hit(changePasswordKey(userId), CHANGE_PASSWORD_WINDOW_SEC * 1000);
+  if (hit.count > CHANGE_PASSWORD_MAX) {
+    return { allowed: false, retryAfterSec: CHANGE_PASSWORD_WINDOW_SEC };
   }
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 /**

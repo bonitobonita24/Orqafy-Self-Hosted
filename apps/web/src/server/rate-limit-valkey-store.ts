@@ -27,6 +27,32 @@ local ttl = redis.call('PTTL', KEYS[1])
 return {count, ttl}
 `;
 
+// ORQ-69 T2: attempt-consume with lock, ONE atomic script (no read-then-write).
+//   KEYS[1]=counter, KEYS[2]=lock; ARGV[1]=windowMs, ARGV[2]=max, ARGV[3]=blockMs.
+//   - lock exists  -> blocked with the lock's PTTL, counter NOT incremented
+//   - else INCR counter (+PEXPIRE on the first increment of a window)
+//   - count > max  -> SET lock PX blockMs, blocked
+// Returns {blocked(0|1), count, retryAfterMs}. Both keys are passed as KEYS (not
+// built inside the script) so the script stays cluster-safe given a shared
+// hash tag in the key builders.
+export const CONSUME_SCRIPT = `
+if redis.call('EXISTS', KEYS[2]) == 1 then
+  local ttl = redis.call('PTTL', KEYS[2])
+  if ttl < 0 then ttl = tonumber(ARGV[3]) end
+  local c = tonumber(redis.call('GET', KEYS[1]) or '0')
+  return {1, c, ttl}
+end
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+if count > tonumber(ARGV[2]) then
+  redis.call('SET', KEYS[2], '1', 'PX', ARGV[3])
+  return {1, count, tonumber(ARGV[3])}
+end
+return {0, count, 0}
+`;
+
 /**
  * The slice of the ioredis client this store needs — kept narrow so unit
  * tests can supply a hand-written fake instead of a real connection or a
@@ -42,19 +68,45 @@ export interface MinimalRedisClient {
   get(key: string): Promise<string | null>;
   pttl(key: string): Promise<number>;
   del(key: string): Promise<number>;
+  set(key: string, value: string, px: 'PX', ms: number): Promise<unknown>;
 }
 
 /** Build a `RateLimitStore` over an already-constructed client (DI for tests). */
 export function createValkeyStoreFromClient(client: MinimalRedisClient): RateLimitStore {
+  async function hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }> {
+    const result = (await client.eval(HIT_SCRIPT, 1, key, windowMs)) as [number, number];
+    const [count, ttlMs] = result;
+    // PTTL returns -1 if the key somehow has no expiry (shouldn't happen -
+    // PEXPIRE is always set on count===1) and -2 if the key vanished
+    // between INCR and PTTL (extremely unlikely; treat as a fresh window).
+    const resetAt = Date.now() + (ttlMs > 0 ? ttlMs : windowMs);
+    return { count, resetAt };
+  }
+
   return {
-    async hit(key, windowMs) {
-      const result = (await client.eval(HIT_SCRIPT, 1, key, windowMs)) as [number, number];
-      const [count, ttlMs] = result;
-      // PTTL returns -1 if the key somehow has no expiry (shouldn't happen —
-      // PEXPIRE is always set on count===1) and -2 if the key vanished
-      // between INCR and PTTL (extremely unlikely; treat as a fresh window).
-      const resetAt = Date.now() + (ttlMs > 0 ? ttlMs : windowMs);
-      return { count, resetAt };
+    hit,
+    incr: hit,
+
+    async consume(counterKey, lockKey, windowMs, max, blockMs) {
+      const [blocked, count, retryAfterMs] = (await client.eval(
+        CONSUME_SCRIPT,
+        2,
+        counterKey,
+        lockKey,
+        windowMs,
+        max,
+        blockMs,
+      )) as [number, number, number];
+      return { blocked: blocked === 1, count, retryAfterMs };
+    },
+
+    async lock(key, ms) {
+      await client.set(key, '1', 'PX', ms);
+    },
+
+    async lockTtl(key) {
+      const ttl = await client.pttl(key);
+      return ttl > 0 ? ttl : 0;
     },
 
     async peek(key) {
@@ -75,9 +127,9 @@ export function createValkeyStoreFromClient(client: MinimalRedisClient): RateLim
 /**
  * Build a `RateLimitStore` backed by a fresh ioredis connection to `url`.
  * `lazyConnect: true` so constructing the store never blocks/throws before
- * the first command — connection errors surface from the first `hit`/`peek`/
- * `reset` call instead, where `withMemoryFallback` (rate-limit.ts) catches
- * them and degrades to the in-memory store.
+ * the first command - connection errors surface from the first store call
+ * instead, where `withMemoryFallback` (rate-limit.ts) catches them and
+ * degrades to the in-memory store (same limits, ERROR log; D-41).
  */
 export function createValkeyStore(url: string): RateLimitStore {
   const client = new Redis(url, {
@@ -94,7 +146,7 @@ export function createValkeyStore(url: string): RateLimitStore {
   // ioredis requires an 'error' listener once any command has been issued, or
   // an unhandled connection error crashes the process — this logs instead.
   client.on('error', (err: unknown) => {
-    console.warn('[rate-limit] Valkey client connection error:', err);
+    console.error('[rate-limit] Valkey client connection error:', err);
   });
   return createValkeyStoreFromClient(client);
 }
