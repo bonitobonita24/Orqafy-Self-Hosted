@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkChangePasswordRateLimit,
   checkLoginRateLimit,
   checkPhotoUploadRateLimit,
   createMemoryStore,
-  recordChangePasswordSuccess,
   recordLoginSuccess,
   resolveRateLimitBackendUrl,
   withMemoryFallback,
@@ -256,62 +254,6 @@ describe('checkPhotoUploadRateLimit', () => {
   it('FAILS CLOSED (D-41): a store error propagates, it never returns allowed:true', async () => {
     await expect(checkPhotoUploadRateLimit(rejectingStore('store down'), 'u1')).rejects.toThrow(
       'store down',
-    );
-  });
-});
-
-// checkChangePasswordRateLimit (ORQ-55 W2b) — same shape/thresholds as the
-// login email-counter tests above (CHANGE_PASSWORD_MAX defaults to EMAIL_MAX),
-// keyed per-user instead of per-email since the caller is already
-// authenticated.
-describe('checkChangePasswordRateLimit', () => {
-  const CHANGE_PASSWORD_MAX = 5; // module default, no env override in tests
-
-  it('allows CHANGE_PASSWORD_MAX attempts for one user and blocks the (MAX+1)th', async () => {
-    const store = frozenStore();
-    const userId = 'user-abc';
-
-    for (let i = 0; i < CHANGE_PASSWORD_MAX; i++) {
-      const rl = await checkChangePasswordRateLimit(store, userId);
-      expect(rl.allowed).toBe(true);
-    }
-
-    const blocked = await checkChangePasswordRateLimit(store, userId);
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.retryAfterSec).toBeGreaterThan(0);
-  });
-
-  it('a different user has an independent counter', async () => {
-    const store = frozenStore();
-
-    for (let i = 0; i < CHANGE_PASSWORD_MAX; i++) {
-      await checkChangePasswordRateLimit(store, 'user-a');
-    }
-    const blockedA = await checkChangePasswordRateLimit(store, 'user-a');
-    expect(blockedA.allowed).toBe(false);
-
-    const allowedB = await checkChangePasswordRateLimit(store, 'user-b');
-    expect(allowedB.allowed).toBe(true);
-  });
-
-  it('recordChangePasswordSuccess resets the counter → allowed again', async () => {
-    const store = frozenStore();
-    const userId = 'user-xyz';
-
-    for (let i = 0; i < CHANGE_PASSWORD_MAX; i++) {
-      await checkChangePasswordRateLimit(store, userId);
-    }
-    const blocked = await checkChangePasswordRateLimit(store, userId);
-    expect(blocked.allowed).toBe(false);
-
-    await recordChangePasswordSuccess(store, userId);
-    const afterReset = await checkChangePasswordRateLimit(store, userId);
-    expect(afterReset.allowed).toBe(true);
-  });
-
-  it('FAILS CLOSED (D-41): a store error propagates, it never returns allowed:true', async () => {
-    await expect(checkChangePasswordRateLimit(rejectingStore('boom'), 'user-1')).rejects.toThrow(
-      'boom',
     );
   });
 });

@@ -5,12 +5,14 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure } from '../trpc';
 import { writeAudit } from '../audit';
-import { hashPassword, verifyPassword } from '../../lib/password';
-import {
-  checkChangePasswordRateLimit,
-  getRateLimitStore,
-  recordChangePasswordSuccess,
-} from '../rate-limit';
+import { hashPassword } from '../../lib/password';
+import { getRateLimitStore } from '../rate-limit';
+import { getLoginThrottleConfig } from '../login-throttle/config';
+import { attemptPassword } from '../login-throttle/engine';
+import { keysForRead } from '../login-throttle/keys';
+import { createPrismaAttemptDeps } from '../login-throttle/prisma-deps';
+
+const TOO_MANY = 'Too many attempts. Try again later.';
 
 export const authRouter = router({
   /** The current user (safe fields) + their effective permissions (D-17). */
@@ -34,11 +36,12 @@ export const authRouter = router({
    * password; never reveals which field is wrong (generic UNAUTHORIZED).
    * passwordHash and passwordChangedAt are always set together (L-2).
    *
-   * Rate-limited (W2b, defense-in-depth): the bcrypt `currentPassword` check
-   * below is the same online-guessing surface the login path already
-   * hardens — gated BEFORE the check via the SAME store/shape as
-   * `checkLoginRateLimit`, keyed per-user (see rate-limit.ts). A legit
-   * change resets the counter so success is never penalized.
+   * Throttled (ORQ-69 / D-41): the current-password check runs through the
+   * shared login-throttle engine (`attemptPassword`, action 'changepw'), so
+   * failures count toward limiters A / C1 / C24 / G / B / B2 exactly like a
+   * login, and a blocked or password-login-disabled account never reaches
+   * bcrypt. On top, a per-session cap (limiter-A shape, ip='session') keeps a
+   * stolen session from guessing the current password by rotating IPs.
    */
   changePassword: protectedProcedure
     .input(
@@ -49,19 +52,33 @@ export const authRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const store = getRateLimitStore();
-      const rl = await checkChangePasswordRateLimit(store, ctx.userId);
-      if (!rl.allowed) {
-        throw new TRPCError({
-          code: 'TOO_MANY_REQUESTS',
-          message: 'Too many attempts. Try again later.',
-        });
-      }
+      const config = getLoginThrottleConfig();
+      const keys = keysForRead(config.keyring)[0]!;
+      const acct = keys.acctByUserId(ctx.userId);
+      const gen = (await store.peek(keys.gen(acct)))?.count ?? 0;
+      const capKey = keys.a(gen, acct, 'session');
+      const cap = await store.consume(
+        capKey,
+        keys.lockOf(capKey),
+        config.a.windowS * 1000,
+        config.a.points,
+        config.a.blockS * 1000,
+      );
+      if (cap.blocked) throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: TOO_MANY });
 
-      const user = await ctx.prisma.user.findUnique({ where: { id: ctx.userId } });
-      const ok = user !== null && (await verifyPassword(input.currentPassword, user.passwordHash));
-      if (!ok) {
+      const result = await attemptPassword(createPrismaAttemptDeps(ctx.prisma), {
+        action: 'changepw',
+        ip: ctx.ip,
+        userId: ctx.userId,
+        password: input.currentPassword,
+      });
+      if (result.kind === 'blocked' || result.kind === 'disabled') {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: TOO_MANY });
+      }
+      if (result.kind !== 'ok') {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Current password is incorrect.' });
       }
+      await store.reset(capKey);
 
       await ctx.prisma.user.update({
         where: { id: ctx.userId },
@@ -78,8 +95,6 @@ export const authRouter = router({
         targetType: 'user',
         targetId: ctx.userId,
       });
-
-      await recordChangePasswordSuccess(store, ctx.userId);
 
       return { ok: true as const };
     }),
