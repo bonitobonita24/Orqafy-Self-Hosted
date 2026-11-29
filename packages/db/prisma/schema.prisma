@@ -193,6 +193,8 @@ model User {
   updatedAt    DateTime @updatedAt
   anonymizedAt DateTime?
   passwordChangedAt DateTime?
+  /// ORQ-69 (D-41): set when 50 fails/24 h disable password login; cleared by admin resetPassword.
+  passwordLoginDisabledAt DateTime?
 
   role      PermissionGroup          @relation("UserRole", fields: [roleId], references: [id])
   groups    PermissionGroup[]        @relation("UserGroups")

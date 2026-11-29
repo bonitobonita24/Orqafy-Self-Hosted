@@ -7,7 +7,7 @@
 // permission data and mutations for it already exist on the API.
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Plus, Pencil, KeyRound, SlidersHorizontal, UserX } from 'lucide-react';
+import { Plus, Pencil, KeyRound, LockOpen, SlidersHorizontal, UserX } from 'lucide-react';
 import {
   Button,
   Card,
@@ -25,6 +25,7 @@ import { trpc } from '@/trpc/react';
 import { UserFormDialog } from '@/components/forms/user-form';
 import { UserOverridesDialog } from '@/components/forms/user-overrides-form';
 import { UserResetPasswordDialog } from '@/components/forms/user-reset-password-form';
+import { UserUnlockLoginDialog } from '@/components/forms/user-unlock-login-form';
 import { UserExportButton } from '@/components/forms/user-export-button';
 import { UserEraseDialog } from '@/components/forms/user-erase-dialog';
 
@@ -114,6 +115,19 @@ export default function UsersRolesPage() {
                               aria-label={`Reset password for ${u.name}`}
                             >
                               <KeyRound />
+                            </Button>
+                          }
+                        />
+                        <UserUnlockLoginDialog
+                          userId={u.id}
+                          userName={u.name}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Unlock sign-in for ${u.name}`}
+                            >
+                              <LockOpen />
                             </Button>
                           }
                         />

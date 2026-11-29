@@ -5,10 +5,11 @@
 // consistent fleet-wide.
 import 'server-only';
 import type { AuditTargetType, Prisma, PrismaClient } from '@orqafy/db';
-import { clientIp } from './rate-limit';
+import { getClientIp } from './login-throttle/client-ip';
 
 export interface WriteAuditInput {
-  userId: string;
+  /** null: the actor is unauthenticated (e.g. a failed login for an unknown username). */
+  userId: string | null;
   action: string;
   targetType: AuditTargetType;
   targetId?: string;
@@ -18,13 +19,12 @@ export interface WriteAuditInput {
 }
 
 /**
- * Request IP for an audit row, via the trusted-proxy-aware `clientIp`.
- * `clientIp` returns the literal 'unknown' when no header is present; that is
- * not an address, so it maps to null (column stays NULL).
+ * Request IP for an audit row, via the trusted `getClientIp` (TCP peer stamped
+ * by server.mjs; forwarding headers only from LOGIN_THROTTLE_TRUSTED_PROXIES).
+ * null when the IP cannot be established (column stays NULL).
  */
 export function auditIp(req: Request): string | null {
-  const ip = clientIp(req);
-  return ip === 'unknown' ? null : ip;
+  return getClientIp(req);
 }
 
 /** Narrow Prisma-client slice `writeAudit` needs — keeps callers test-mockable. */

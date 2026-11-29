@@ -15,6 +15,10 @@ services:
       - ${REDIS_PASSWORD}
       - --appendonly
       - "yes"
+      # ORQ-69: login-throttle counters/locks must never be evicted under memory
+      # pressure (an evicted lock = a silently lifted block).
+      - --maxmemory-policy
+      - noeviction
     ports:
       - "127.0.0.1:${VALKEY_PORT}:6379" # REDIS_URL — BullMQ backend
     volumes:

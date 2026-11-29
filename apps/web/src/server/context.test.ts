@@ -123,10 +123,10 @@ describe('createTRPCContext — request IP (audit)', () => {
     getUserAuthState: () => Promise.resolve({ isActive: true, passwordChangedAt: null }),
   };
 
-  it('carries the trusted-proxy-aware client IP from the request', async () => {
+  it('carries the trusted client IP (TCP peer) from the request, not a forged XFF', async () => {
     authMock.mockResolvedValue(session('u1'));
     const req = new Request('http://localhost/api/trpc', {
-      headers: { 'x-forwarded-for': '203.0.113.7' },
+      headers: { 'x-orqafy-peer-ip': '203.0.113.7', 'x-forwarded-for': '6.6.6.6' },
     });
     const ctx = await createTRPCContext(req, deps);
     expect(ctx.ip).toBe('203.0.113.7');

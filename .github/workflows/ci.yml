@@ -43,6 +43,9 @@ jobs:
       - name: Generate Prisma client
         run: pnpm --filter @orqafy/db run db:generate
 
+      - name: Auth route inventory (login throttle gate)
+        run: bash scripts/check-auth-route-inventory.sh
+
       - name: Lint
         run: pnpm lint
 

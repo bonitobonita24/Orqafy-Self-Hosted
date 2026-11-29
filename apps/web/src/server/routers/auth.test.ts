@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Session } from 'next-auth';
 import type { Permission } from '@orqafy/shared';
+process.env.AUTH_SECRET ??= 'test-auth-secret-0123456789abcdef0123456789';
 import { createCallerFactory } from '../trpc';
 import type { TRPCContext } from '../context';
 
@@ -22,6 +23,8 @@ interface UserRow {
   email: string;
   passwordHash: string;
   passwordChangedAt: Date | null;
+  passwordLoginDisabledAt: Date | null;
+  isActive: boolean;
   roleId: string;
 }
 
@@ -40,6 +43,8 @@ function addUser(db: Db, overrides: Partial<UserRow> & { id: string }): UserRow 
     email: `${overrides.id}@example.com`,
     passwordHash: 'hashed:old-password',
     passwordChangedAt: null,
+    passwordLoginDisabledAt: null,
+    isActive: true,
     roleId: 'role-staff',
     ...overrides,
   };
@@ -50,8 +55,10 @@ function addUser(db: Db, overrides: Partial<UserRow> & { id: string }): UserRow 
 function makePrisma(db: Db) {
   return {
     user: {
-      findUnique: ({ where }: { where: { id: string } }) => {
-        const user = db.users.find((u) => u.id === where.id);
+      findUnique: ({ where }: { where: { id?: string; email?: string } }) => {
+        const user = db.users.find((u) =>
+          where.id !== undefined ? u.id === where.id : u.email === where.email,
+        );
         return Promise.resolve(
           user === undefined ? null : { ...user, role: { name: 'Staff', systemKey: null } },
         );
@@ -70,14 +77,14 @@ function makePrisma(db: Db) {
   };
 }
 
-function caller(db: Db, opts: { asUserId?: string } = {}) {
+function caller(db: Db, opts: { asUserId?: string; ip?: string | null } = {}) {
   const userId = opts.asUserId ?? 'user-1';
   const ctx = {
     prisma: makePrisma(db) as unknown as TRPCContext['prisma'],
     session: { user: { id: userId }, expires: '2099-01-01T00:00:00.000Z' } as Session,
     userId,
     permissions: new Set<Permission>(),
-    ip: null,
+    ip: opts.ip ?? null,
   } satisfies TRPCContext;
   return createCallerFactory(authRouter)(ctx);
 }
@@ -118,15 +125,11 @@ describe('auth.changePassword', () => {
   });
 });
 
-// W2b — rate-limit changePassword against brute-forcing the current-password
-// check. Reuses the SAME store/shape as the login limiter (rate-limit.ts):
-// `checkChangePasswordRateLimit` hits a per-user counter BEFORE the bcrypt
-// check (so every attempt counts, same as login's per-email counter), and
-// `recordChangePasswordSuccess` resets it on a successful change. Each test
-// below uses its own userId so it never shares a counter window with another
-// test in this file (the limiter is keyed per-user on the real process-wide
-// store — see rate-limit.ts `getRateLimitStore()`).
-describe('auth.changePassword — rate limit (ORQ-55 W2b)', () => {
+// ORQ-69 T7 (D-41): changePassword runs through the shared throttle engine
+// (`attemptPassword`, action 'changepw') plus a per-session cap, BEFORE the
+// bcrypt check. Each test uses its own userId so it never shares a counter
+// window with another test (the store is the real process-wide one).
+describe('auth.changePassword — login throttle (ORQ-69 DoD-11)', () => {
   const CHANGE_PASSWORD_MAX = 5; // module default in rate-limit.ts, no env override in tests
 
   it('allows CHANGE_PASSWORD_MAX failed attempts, then blocks the next with TOO_MANY_REQUESTS', async () => {
@@ -178,5 +181,67 @@ describe('auth.changePassword — rate limit (ORQ-55 W2b)', () => {
         c.changePassword({ currentPassword: 'still-wrong', newPassword: 'another-password-1' }),
       ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     }
+  });
+});
+
+describe('auth.changePassword — shares limiter C with login (DoD-11)', () => {
+  it('failed change-password attempts count toward C1: login fails + one change fail lock the account', async () => {
+    const { createPrismaAttemptDeps } = await import('../login-throttle/prisma-deps');
+    const { attemptPassword } = await import('../login-throttle/engine');
+    const db = createDb();
+    const userId = 'c1-user';
+    addUser(db, { id: userId, email: 'c1@example.com', passwordHash: 'hashed:correct-password' });
+    const deps = createPrismaAttemptDeps(makePrisma(db) as never);
+    // 9 wrong web logins from 9 different IPs (A never trips; C1 reaches 9/10).
+    for (let i = 0; i < 9; i++) {
+      const r = await attemptPassword(deps, {
+        action: 'web',
+        ip: `203.0.113.${i + 1}`,
+        email: 'c1@example.com',
+        password: 'wrong',
+      });
+      expect(r.kind).toBe('invalid');
+    }
+    const c = caller(db, { asUserId: userId, ip: '198.51.100.7' });
+    // The 10th failure (a change-password attempt) is a normal wrong-password answer...
+    await expect(
+      c.changePassword({ currentPassword: 'wrong-password', newPassword: 'new-password-123' }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    // ...and the account is now C1-locked, even for the correct current password.
+    await expect(
+      c.changePassword({ currentPassword: 'correct-password', newPassword: 'new-password-123' }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(db.updateCalls).toHaveLength(0);
+  });
+
+  it('per-session cap: a rotating ctx.ip cannot dodge the limit (6th bad attempt blocked)', async () => {
+    const db = createDb();
+    const userId = 'cap-user';
+    addUser(db, { id: userId, passwordHash: 'hashed:correct-password' });
+    for (let i = 0; i < 5; i++) {
+      const c = caller(db, { asUserId: userId, ip: `192.0.2.${i + 1}` });
+      await expect(
+        c.changePassword({ currentPassword: 'wrong-password', newPassword: 'new-password-123' }),
+      ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    }
+    const c6 = caller(db, { asUserId: userId, ip: '192.0.2.99' });
+    await expect(
+      c6.changePassword({ currentPassword: 'correct-password', newPassword: 'new-password-123' }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(db.updateCalls).toHaveLength(0);
+  });
+
+  it('a password-login-disabled account cannot change its password either (TOO_MANY_REQUESTS)', async () => {
+    const db = createDb();
+    addUser(db, {
+      id: 'dis-user',
+      passwordHash: 'hashed:correct-password',
+      passwordLoginDisabledAt: new Date(),
+    });
+    const c = caller(db, { asUserId: 'dis-user' });
+    await expect(
+      c.changePassword({ currentPassword: 'correct-password', newPassword: 'new-password-123' }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(db.updateCalls).toHaveLength(0);
   });
 });

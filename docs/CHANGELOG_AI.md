@@ -2,6 +2,22 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-11-28 — Login throttling, one module for every password check (ORQ-69, D-41) [CLAUDE_CODE]
+- **[FEATURE]** `apps/web/src/server/login-throttle/`: limiters A / B / B2 / C1 / C24 / G enforced atomically BEFORE the single
+  bcrypt compare, HMAC-keyed (key id + rotation), trusted-device cookie (skips B/B2 only), never fails open (Valkey outage
+  falls back to memory with the same limits + ERROR). Client IP now comes from a custom `server.mjs` peer stamp (closes the
+  forgeable `X-Forwarded-For` hole). Wired into web credentials login (Origin check, body cap, 429 + Retry-After),
+  mobile login and `auth.changePassword`. Admin `users.unlockLogin` (manage_users, reason, audited); admin password reset
+  clears C24 + `User.passwordLoginDisabledAt`. Migration adds `passwordLoginDisabledAt`.
+- **[FEATURE]** Disabled accounts (50 fails/day, CORRECT password) get a distinct `login_disabled` code on web and mobile
+  (429) with an admin-reset message instead of "try again in 1440 minutes"; unknown / wrong-password stay identical (DoD-6).
+- **[REFACTOR]** One engine adapter (`login-throttle/prisma-deps.ts`); removed dead `checkLoginRateLimit`,
+  `recordLoginSuccess`, `MOBILE_LOGIN_*` env from `rate-limit.ts`.
+- **[CI]** `scripts/check-auth-route-inventory.sh` (wired into `.github/workflows/ci.yml`): any route/router with a
+  password/otp/passcode input schema must import `login-throttle` (allowlist: `users.ts`, `setup.ts`).
+- **[VERIFY]** web vitest, typecheck, lint, inventory script green; negative fixture fails with exit 1. PM live check (task 10) pending.
+  Branch `feat/login-throttling`, local only.
+
 ## 2026-11-10 — Self-hosted object store: MinIO -> Versity S3 Gateway (ORQ-68, D-40) [CLAUDE_CODE]
 - **[FEATURE]** Replaced MinIO (images no longer pullable) with `versity/versitygw:v1.10.0` (posix, `--sidecar`,
   bucket via entrypoint `mkdir`, no init container). W1 `6f471ce` S3Client `requestChecksumCalculation/

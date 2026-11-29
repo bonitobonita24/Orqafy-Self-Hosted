@@ -34,6 +34,18 @@ describe('writeAudit', () => {
     });
   });
 
+  it('accepts userId null (unauthenticated actor) and writes it as NULL', async () => {
+    const { prisma, rows } = makePrisma();
+    await writeAudit(prisma as never, {
+      userId: null,
+      action: 'auth.login_failed',
+      targetType: 'user',
+      ip: '10.0.0.1',
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: null, action: 'auth.login_failed', ip: '10.0.0.1' });
+  });
+
   it('omits targetId/ip/metadata when not provided (no explicit undefined keys)', async () => {
     const { prisma, rows } = makePrisma();
     await writeAudit(prisma as never, {
@@ -62,8 +74,15 @@ describe('writeAudit', () => {
 });
 
 describe('auditIp', () => {
-  it('returns the client IP from the request headers', () => {
-    const req = new Request('http://x/', { headers: { 'x-forwarded-for': '198.51.100.9' } });
+  it('returns the TCP peer stamped by the custom server', () => {
+    const req = new Request('http://x/', { headers: { 'x-orqafy-peer-ip': '198.51.100.9' } });
+    expect(auditIp(req)).toBe('198.51.100.9');
+  });
+
+  it('ignores a client-sent X-Forwarded-For (forged audit IP)', () => {
+    const req = new Request('http://x/', {
+      headers: { 'x-orqafy-peer-ip': '198.51.100.9', 'x-forwarded-for': '6.6.6.6' },
+    });
     expect(auditIp(req)).toBe('198.51.100.9');
   });
 
