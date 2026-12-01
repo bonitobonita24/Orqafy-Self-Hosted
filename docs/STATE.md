@@ -1,12 +1,19 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-11-22
+**Last updated:** 2026-12-01
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.3.0 released
-- **LAST_DONE:** v0.3.0 released 2026-11-22 (ORQ-68 Versity S3 + worker-logging + rate-limit fixes), pushed, CI green
-- **NEXT:** owner restarts winnat → finish dev stack + EAI_AGAIN check; ORQ-68 NFS test once prodesk-media is up; ORQ-69 login throttling plan → owner OK on PRODUCT.md line
+- **LAST_DONE:** ORQ-69 login throttling (D-41) merged to local main 8d03c98, verified live; ORQ-68 NFS hardware test done (31a89fd)
+- **NEXT:** owner word on v0.4.0 release (25 commits unpushed) → ORQ-70 storage health probe → ORQ-71/72 → optional prodesk-media NFS cleanup
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
+
+## ⭐ NEWEST — 2026-12-01 (emergency save, loop stopped by owner)
+- Full handoff: `.sessions/slot-42/next-session`. Tree clean, nothing mid-flight.
+- ✅ ORQ-69 login throttling merged to local main (8d03c98); tests 460 pass / 1 skip; live checks verified.
+- ✅ ORQ-68 Versity-on-NFS test done on prodesk-media (31a89fd); follow-ups ORQ-70/71/72 in TASK_QUEUE.
+- ⏳ HARD HOLD: 25+ commits unpushed — v0.4.0 release needs the owner's word.
+- ⚠ Cross-scope: prodesk-media has an NFS test export (/srv/orqafy-nfs-test, insecure) — undo when no longer needed.
 
 ## ⭐ NEWEST — 2026-11-28 (quick save, attended)
 - ✅ `e884dd7` pushed to origin/main (owner said "do all").

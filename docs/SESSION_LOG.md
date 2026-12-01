@@ -4,6 +4,16 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-11-28 → 12-01 — login throttling + NFS test (emergency save)
+
+**In your words:** do everything queued: NFS test on the NAS stand-in, rebuild dev, add login protection, then stop the loop safely.
+
+✅ Done — dev stack rebuilt + reseeded; worker valkey error gone.
+✅ Done — login protection (D-41): lockouts per account/network, trusted-device bypass, admin unlock; 460 tests pass; checked live in the browser. Merged to local main.
+✅ Done — Versity storage on NFS tested on prodesk-media: works, auto-recovers; write-up in R2_NAS_STORAGE.md.
+⏳ Next — say "release" for v0.4.0 (nothing pushed yet); ORQ-70 storage health check; ORQ-71/72.
+💬 Notes — prodesk-media still has the test NFS share; remove it when done.
+
 ## 2026-11-22 — v0.3.0 release
 
 **In your words:** finish the "push to staging" release; version OK'd as v0.3.0.
