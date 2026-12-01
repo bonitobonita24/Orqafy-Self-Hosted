@@ -358,3 +358,54 @@ read: **Versity S3 Gateway (`versity/versitygw`, `posix` backend) with the NAS m
   atomicity, permissions/root-squash, and put/get/delete through the app on the real mount. Not yet run.
 - Details: `docs/DECISIONS_LOG.md` D-40, `docs/plans/ORQ-68-s3-store.md`.
 
+
+## Hardware test 2026-12-01 — Versity on NFS (prodesk-media stand-in)
+
+**This is a stand-in, not the UGREEN DH2300.** NFS server: `prodesk-media` (192.168.70.120), Ubuntu 24.04 kernel nfsd on ext4/LVM, export `/srv/orqafy-nfs-test` (`rw,sync,no_subtree_check,all_squash,anonuid=1000,anongid=1000,insecure`). Nothing here validates UGOS, Btrfs, the DH2300's NFS stack or its disks. Gateway: `versity/versitygw:v1.10.0`, posix backend, `--sidecar /data/meta /data/objects`, same command as the dev `s3` service, in a throwaway compose project (`orq68nfs`) with `/data` on an NFS-backed Docker named volume. Client: Node 24 with `@aws-sdk/client-s3` 3.1127.0 (`forcePathStyle`, manual multipart, 5 MB parts), plus aws-cli 2.36.8 for one read.
+
+**Exact compose volume options used**
+
+```yaml
+volumes:
+  s3data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=192.168.70.120,nfsvers=4.1,hard,rw
+      device: ":/srv/orqafy-nfs-test"
+```
+
+**Network path.** Docker Desktop on Windows/WSL2 to the NAS over Wi-Fi: Windows routes 192.168.70.120 via "Wi-Fi 2" (192.168.70.96, link rate 866.7 Mbps), not the 1 GbE Ethernet adapter. Numbers below are therefore Wi-Fi numbers, not a 1 GbE ceiling.
+
+### Results
+
+| # | Test | Result | Evidence |
+|---|---|---|---|
+| 1 | Cold start, no lock/rename/permission errors | PASS (10 min window only, not 24 h) | Container `healthy` after 15 s; `docker logs` over ~10 min 20 s (incl. all other tests and the NAS outage): 0 lines matching error/fail/lock/denied/rename/stale, 0 HTTP 5xx |
+| 2 | 20 concurrent multipart uploads, 30 MB each | PARTIAL: data PASS, hygiene FAIL | 20/20 sha256 match; upload 18.95 s, download 2.05 s; objects dir had no temp files. **But** the sidecar kept `meta/<bucket>/.sgwtmp/multipart/<id>/…` for all 20 completed uploads: 280 small files (14 per 6-part upload), never removed after CompleteMultipartUpload (only removed by deleting the whole tree) |
+| 3 | 10,000 small objects (1-4 KB) | PASS with a warning | Write 151.4 s = **66 ops/s** (32 concurrent PUTs); list of all 10,000 = **175.7 s (57 objects/s)**. Listing is very slow on NFS (per-object stat plus sidecar reads) |
+| 4 | Yank NFS mid-write | PASS on safety, FAIL on the `/health` criterion | See below |
+| 5 | 1 GB put and get | PASS | PUT 18.2 s = **56 MB/s** (about 450 Mbit/s, consistent with Wi-Fi). GET right after the put: 2.1 s = 485 MB/s (client page cache, not the wire). **Cold GET (VM caches dropped): 78 s = 13 MB/s**; sha256 of the cached GET matched |
+| 6 | Permissions / metadata / rename atomicity | PASS | All 61,042 files and dirs on the NAS owned `1000:1000 minda` (squash works). Content-Type `application/x-orq68` and user metadata `{foo:bar, owner:orq}` round-tripped (stored under `meta/` sidecar). 10 concurrent PUTs of the same key left exactly 1 listed object, 2,097,152 bytes, all bytes equal (one winner) |
+| 7 | Repo S3 contract suite against this endpoint | PASS | `packages/storage/src/s3-adapter.contract.test.ts` via `S3_CONTRACT_*` env: `Test Files 1 passed (1)`, `Tests 7 passed (7)`. The suite has 7 tests, not 30 |
+
+### Test 4 detail (outage behaviour)
+
+1. 1 GB PUT started; about 6 s later `systemctl stop nfs-server` on the NAS (`inactive` confirmed).
+2. The client request hung and hit the SDK's 60 s requestTimeout (no error returned, only a warning in this SDK config). `hard` mount: IO blocks instead of returning EIO; `ls /data` inside the container hung (killed by `timeout`, exit 143).
+3. **Gateway `/health` stayed `healthy` and returned 200 throughout** (container health status `healthy`). It does not touch the filesystem, so the "503 via health()" criterion is not met by versitygw; the app must run its own storage sentinel (write+read of a small probe key with a short timeout).
+4. Nothing on local disk: `docker diff orq68nfs_s3` showed only `A /data` (the mount point); no local volume data was created.
+5. `systemctl start nfs-server` (`active`). The blocked PUT then **completed by itself after 116 s total, object 1,073,741,824 bytes**. A fresh put/get worked **about 57 s** after the restart (NFSv4 grace/lease period) **with no container restart** (`RestartCount=0`, same StartedAt). Recovery is automatic.
+
+### Caveats
+
+- Stand-in server (ext4/LVM nfsd), not UGREEN/UGOS/Btrfs; a different NFS server's rename, lock and attribute-cache behaviour may differ.
+- Wi-Fi path, not 1 GbE; the 1 GbE ceiling (R-3 sync-engine budget) is still unmeasured.
+- The export needed `insecure`: Docker Desktop's NFS client connects through the Windows host NAT from a non-privileged source port, and nfsd refuses that without `insecure` (first mount attempt failed with `operation not permitted`). **Setup requirement for customer installs on Docker Desktop** (the NAS-side export must allow non-privileged ports); native Linux hosts may not need it.
+- Test 1 ran about 10 minutes, not the 24 h in the original criterion.
+- Client SDK retries were off (`maxAttempts:1`); the app's real client timeout and retry settings will change the outage behaviour seen by users.
+- Tests 6 and 7 of the original MinIO table (rsync/SFTP/FTP presence, Btrfs/Snapshot) are not covered; they need the real DH2300.
+
+### Recommendation
+
+Versity posix on an NFS volume is workable for the rung-2 path: correctness (checksums, metadata, rename atomicity, permissions, contract suite) and outage recovery all held, and nothing leaked to local disk. Before relying on it: (1) add an app-level storage health probe, because versitygw `/health` is not a storage check and the `hard` mount blocks for the whole outage; set app-side request timeouts; (2) treat the sidecar multipart-metadata leak (14 files per completed upload in v1.10.0) as an open defect: file upstream or add a periodic sweep of `meta/*/.sgwtmp/multipart`; (3) do not list large prefixes on the hot path (10k objects took 176 s) and keep listing paginated or index-backed in Postgres; (4) re-run on the real DH2300 over 1 GbE for the 24 h soak, throughput ceiling and UGOS NFS behaviour, and document the `insecure` export requirement for Docker Desktop hosts. Test data and the NFS export were left clean; the export and `nfs-server` remain in place for the owner to remove.
