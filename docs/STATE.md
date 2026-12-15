@@ -1,12 +1,17 @@
 # STATE — Orqafy-Self-Hosted
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-15
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
 - **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.3.0 released
 - **LAST_DONE:** ORQ-69 login throttling (D-41) merged to local main 8d03c98, verified live; ORQ-68 NFS hardware test done (31a89fd)
-- **NEXT:** owner word on v0.4.0 release (25 commits unpushed) → ORQ-70 storage health probe → ORQ-71/72 → optional prodesk-media NFS cleanup
+- **NEXT:** owner word on v0.4.0 release (26 commits unpushed) → continue ORQ-70 storage health probe (scoped, dispatch worker) → ORQ-71/72
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
+
+## ⭐ NEWEST — 2026-12-15 (save for laptop restart)
+- Full handoff: `.sessions/slot-42/next-session`. Tree clean, nothing built, no WIP.
+- ORQ-70 scoped: no `health()` exists on StorageAdapter; STORAGE_FALLBACK (R2 §5) unimplemented. Plan in handoff. Possible PRODUCT.md wording conflict (L218 "local-disk fallback" vs R2 deny default).
+- ⏳ HARD HOLD: v0.4.0 release still needs the owner's word.
 
 ## ⭐ NEWEST — 2026-12-01 (emergency save, loop stopped by owner)
 - Full handoff: `.sessions/slot-42/next-session`. Tree clean, nothing mid-flight.
