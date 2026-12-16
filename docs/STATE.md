@@ -8,7 +8,11 @@
 - **NEXT:** owner word on v0.4.0 release (26 commits unpushed) → continue ORQ-70 storage health probe (scoped, dispatch worker) → ORQ-71/72
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 
-## ⭐ NEWEST — 2026-12-15 (save for laptop restart)
+## ⭐ NEWEST — 2026-12-16 (quick save)
+- 🔨 In flight, UNVERIFIED: ORQ-70 worker on `feat/orq-70-storage-health` (`../orq-wt-orq70`); effect ReDoS override on `fix/effect-redos-override` (`../orq-wt-effect`). Handoff: `.sessions/slot-42/next-session`.
+- ⏳ Asked owner: release v0.4.0 now or after these merge (rec: after); PRODUCT.md deny-default wording proposal pending.
+
+## 2026-12-15 (save for laptop restart)
 - Full handoff: `.sessions/slot-42/next-session`. Tree clean, nothing built, no WIP.
 - ORQ-70 scoped: no `health()` exists on StorageAdapter; STORAGE_FALLBACK (R2 §5) unimplemented. Plan in handoff. Possible PRODUCT.md wording conflict (L218 "local-disk fallback" vs R2 deny default).
 - ⏳ HARD HOLD: v0.4.0 release still needs the owner's word.
