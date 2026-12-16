@@ -9,9 +9,15 @@ import { createCallerFactory } from '../trpc';
 import type { TRPCContext } from '../context';
 
 // Storage + queue singletons are replaced so no MinIO / Valkey is touched.
-const storage = vi.hoisted(() => ({ exists: true }));
+const storage = vi.hoisted(() => ({ exists: true, writable: true }));
 vi.mock('../storage', () => ({
   getStorageAdapter: () => ({ objectExists: () => Promise.resolve(storage.exists) }),
+  assertStorageWritable: async (): Promise<void> => {
+    if (!storage.writable) {
+      const { StorageUnavailableError } = await import('../storage-health');
+      throw new StorageUnavailableError();
+    }
+  },
 }));
 vi.mock('../queues', () => ({ enqueueOcr: () => Promise.resolve() }));
 
@@ -62,6 +68,30 @@ describe('documents.create storageKey guard', () => {
     await expect(
       c.create({ ...base, storageKey: 'documents/3f2c9a4e-8b1d-4c7a-9e2f-1a2b3c4d5e6f/../x' }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('documents.create storage health gate (ORQ-70)', () => {
+  const key = 'documents/3f2c9a4e-8b1d-4c7a-9e2f-1a2b3c4d5e6f/a.pdf';
+
+  it('throws SERVICE_UNAVAILABLE and writes nothing when storage is unhealthy', async () => {
+    storage.writable = false;
+    try {
+      const { c, count } = caller();
+      await expect(c.create({ ...base, storageKey: key })).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+      expect(count()).toBe(0);
+    } finally {
+      storage.writable = true;
+    }
+  });
+
+  it('healthy path still commits', async () => {
+    storage.exists = true;
+    const { c, count } = caller();
+    await c.create({ ...base, storageKey: key });
+    expect(count()).toBe(1);
   });
 });
 

@@ -61,6 +61,20 @@ export interface PresignedUrl {
   expiresAt: Date;
 }
 
+/** Options for {@link StorageAdapter.health}. */
+export interface StorageHealthOptions {
+  /** Hard deadline: the probe always settles within this many ms (ORQ-70). */
+  timeoutMs: number;
+}
+
+/** Outcome of a real write/read/delete canary against the backend. */
+export interface StorageHealth {
+  ok: boolean;
+  latencyMs: number;
+  /** Failure detail for operators/logs only — never expose to unauthenticated callers. */
+  error?: string;
+}
+
 /**
  * The single storage port every consumer depends on. Both the S3 and local-disk
  * backends implement it identically, so swapping is a config change.
@@ -74,6 +88,14 @@ export interface StorageAdapter {
   deleteObject(key: string): Promise<void>;
   objectExists(key: string): Promise<boolean>;
   listObjects(prefix?: string): Promise<StorageObjectMeta[]>;
+
+  /**
+   * Real-I/O health probe (ORQ-70): writes, checks, and deletes a tiny canary
+   * under the reserved `.health/` prefix. Never hangs — a stuck backend (e.g. a
+   * gateway whose /health is 200 while its NFS mount is wedged) resolves
+   * `ok:false` within `timeoutMs`. Never rejects.
+   */
+  health(options: StorageHealthOptions): Promise<StorageHealth>;
 
   /** Presigned upload (client PUTs bytes straight to the backend). */
   getPresignedUploadUrl(key: string, options?: PresignOptions): Promise<PresignedUrl>;

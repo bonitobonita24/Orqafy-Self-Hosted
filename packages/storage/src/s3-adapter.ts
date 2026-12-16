@@ -10,6 +10,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { randomUUID } from 'node:crypto';
 
 import {
   ObjectNotFoundError,
@@ -19,10 +20,13 @@ import {
   type PutObjectInput,
   type PutObjectResult,
   type S3StorageConfig,
+  type StorageHealth,
+  type StorageHealthOptions,
   type StorageAdapter,
   type StorageObjectMeta,
   type StorageProvider,
 } from './adapter';
+import { HEALTH_KEY_PREFIX, runHealthProbe } from './health-probe';
 
 const DEFAULT_EXPIRY_SECONDS = 900;
 
@@ -131,6 +135,26 @@ export class S3StorageAdapter implements StorageAdapter {
         ...(obj.LastModified !== undefined ? { lastModified: obj.LastModified } : {}),
         ...(obj.ETag !== undefined ? { etag: obj.ETag } : {}),
       }));
+  }
+
+  health(options: StorageHealthOptions): Promise<StorageHealth> {
+    return runHealthProbe(async (abortSignal) => {
+      const key = `${HEALTH_KEY_PREFIX}${randomUUID()}`;
+      try {
+        await this.client.send(
+          new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: 'ok' }),
+          { abortSignal },
+        );
+        await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }), {
+          abortSignal,
+        });
+      } finally {
+        // Best effort — a failed cleanup must not mask the probe result.
+        await this.client
+          .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }), { abortSignal })
+          .catch(() => undefined);
+      }
+    }, options.timeoutMs);
   }
 
   async getPresignedUploadUrl(key: string, options?: PresignOptions): Promise<PresignedUrl> {

@@ -14,6 +14,7 @@ vi.mock('../storage', () => ({
     objectExists: () => Promise.resolve(true),
     deleteObject: () => Promise.resolve(),
   }),
+  assertStorageWritable: () => Promise.resolve(),
 }));
 vi.mock('../queues', () => ({ enqueueOcr: () => Promise.resolve() }));
 

@@ -13,7 +13,8 @@ import { isDocumentKey } from '@orqafy/storage';
 import { router, protectedProcedure, permissionProcedure } from '../trpc';
 import { isUniqueViolation, omitUndefined } from '../util';
 import { enqueueOcr } from '../queues';
-import { getStorageAdapter } from '../storage';
+import { assertStorageWritable, getStorageAdapter } from '../storage';
+import { StorageUnavailableError } from '../storage-health';
 import { writeAudit } from '../audit';
 
 /**
@@ -153,6 +154,16 @@ export const documentsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // ORQ-70: fail fast when storage is unhealthy (the objectExists check
+      // below would otherwise hang on a wedged NFS backend).
+      try {
+        await assertStorageWritable();
+      } catch (err) {
+        if (err instanceof StorageUnavailableError) {
+          throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: err.message });
+        }
+        throw err;
+      }
       // Only keys /api/media produces (`documents/<uuid>/<name>`) may be
       // committed — never a site photo (D-28) or any other object, which would
       // otherwise become downloadable via /api/media/[id].
