@@ -4,6 +4,48 @@ All notable changes per release. A version is assigned at each push/merge to `ma
 entries are auto-derived from Conventional-Commit types. See
 `~/.claude/rules/release-changelog-discipline.md`.
 
+## v0.4.0 — 2026-12-17
+
+### [FEATURE]
+- app-level storage health probe, fail-fast 503 on unhealthy storage (ORQ-70) (`f2dd50b`)
+- ORQ-69 T8 auth-route inventory gate, login_disabled message, single throttle adapter, drop dead rate-limit helpers (`1202fe1`)
+- ORQ-69 T7 throttle mobile login and changePassword via attemptPassword (`f1bcd52`)
+- ORQ-69 T6 wire web credentials login through the throttle engine (`f637e21`)
+- ORQ-69 T5 throttle engine (attemptPassword) + DI-level DoD tests (`6ca6711`)
+- ORQ-69 T4 passwordLoginDisabledAt, resetPassword re-enable, admin unlockLogin (`c3b989e`)
+- ORQ-69 T3 login-throttle config, HMAC keys, device cookie, dummy hash (`21f7033`)
+- ORQ-69 T1 trusted client IP via custom server peer stamp (`bda3468`)
+- ORQ-69 T2 atomic consume store + fail-closed fallback (`93231b7`)
+
+### [FIXED]
+- patch cross-spawn/tar/ws/minimatch advisories (ORQ-73) (`445cd98`)
+- override effect >=3.22.1 for ReDoS advisory (`b30ecbc`)
+- ORQ-69 refund B/B2/C1/C24 on success (failures-only), allow null userId in writeAudit (`12165b0`)
+
+### [DOCS]
+- storage outage denies uploads, no local-disk fallback in v1 (D-42, ORQ-70) (`b4a4cb0`)
+- ORQ-73 audit fixes on branch, tar-8 remainder dev-only (`f9b28bd`)
+- ORQ-70 built on feat/orq-70-storage-health, awaiting merge OK (`3917f4f`)
+- ORQ-73 new audit advisories (1 critical, 28 high) (`7a78cab`)
+- quick save 2026-12-16 — ORQ-70 + effect workers in flight (`cf5b3fc`)
+- save for laptop restart 2026-12-15 — handoff to v0.4.0 decision + ORQ-70 worker dispatch (`b56b59e`)
+- emergency save 2026-12-01 — handoff to v0.4.0 release decision + ORQ-70 (`4326343`)
+- ORQ-68 NFS test done; ORQ-70..72 follow-ups (`a6dd80a`)
+- ORQ-68 Versity-on-NFS hardware test results (`31a89fd`)
+- ORQ-69 verified on dev — live 429/403/XFF checks + browser message (`59ea1fb`)
+- ORQ-69 login protection — PRODUCT.md line + D-41 (`795baf3`)
+- close EAI_AGAIN watch — no recurrence on fresh dev start (`b34e0df`)
+- ORQ-69 decision is D-41 (D-39/D-40 already used) (`45bc074`)
+- ORQ-69 login throttling adoption plan (offline, single-org) (`a6ec89a`)
+- quick save — winnat block, NAS wake, ORQ-69 decisions (`c06435c`)
+- record v0.3.0 release (`e884dd7`)
+
+### [TEST]
+- ORQ-69 make DoD-6 deterministic (structural one-verify/same-cost, loose 3x timing) (`999b001`)
+- ORQ-69 T1 fix context/rate-limit tests, spike typing + lint (`b9950e4`)
+- ORQ-69 spike — characterize client-IP hole + authorize() context (`e3b258b`)
+
+
 ## v0.3.0 — 2026-11-22
 
 ### [FEATURE]
