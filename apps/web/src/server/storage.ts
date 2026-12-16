@@ -7,9 +7,19 @@
 // is cached on globalThis so Next.js dev HMR never re-instantiates the SDK
 // client (same pattern as the @orqafy/db Prisma singleton).
 import 'server-only';
-import { createStorageAdapterFromRaw, type StorageAdapter } from '@orqafy/storage';
+import { createStorageAdapterFromRaw, type StorageAdapter, type StorageHealth } from '@orqafy/storage';
+import {
+  createStorageHealthMonitor,
+  readStorageHealthConfig,
+  type StorageHealthMonitor,
+} from './storage-health';
 
-const globalForStorage = globalThis as unknown as { orqafyStorage?: StorageAdapter };
+export { StorageUnavailableError } from './storage-health';
+
+const globalForStorage = globalThis as unknown as {
+  orqafyStorage?: StorageAdapter;
+  orqafyStorageHealth?: StorageHealthMonitor;
+};
 
 /** Build the raw config object from env (mapping env names → adapter keys). */
 function buildRawConfig(): unknown {
@@ -40,4 +50,23 @@ export function getStorageAdapter(): StorageAdapter {
   const adapter = createStorageAdapterFromRaw(buildRawConfig());
   globalForStorage.orqafyStorage = adapter;
   return adapter;
+}
+
+// Health monitor is cached on globalThis too (HMR-safe, one shared probe window).
+function getMonitor(): StorageHealthMonitor {
+  globalForStorage.orqafyStorageHealth ??= createStorageHealthMonitor({
+    getAdapter: getStorageAdapter,
+    ...readStorageHealthConfig(),
+  });
+  return globalForStorage.orqafyStorageHealth;
+}
+
+/** Cached real-I/O storage probe (ORQ-70). */
+export function getStorageHealth(): Promise<StorageHealth> {
+  return getMonitor().getStorageHealth();
+}
+
+/** Throws StorageUnavailableError when storage is not writable (STORAGE_FALLBACK=deny). */
+export function assertStorageWritable(): Promise<void> {
+  return getMonitor().assertStorageWritable();
 }

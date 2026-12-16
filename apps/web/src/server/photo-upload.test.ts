@@ -21,11 +21,13 @@ function harness(
     tasks?: Record<string, { assigneeId: string | null }>;
     photos?: Record<string, { capturedBy: string; storageKey: string }>;
     rateLimit?: PhotoUploadDeps['rateLimit'];
+    storageWritable?: boolean;
   } = {},
 ): Harness {
   const puts: string[] = [];
   const deps: PhotoUploadDeps = {
     rateLimit: opts.rateLimit ?? (() => Promise.resolve({ allowed: true, retryAfterSec: 0 })),
+    storageWritable: () => Promise.resolve(opts.storageWritable ?? true),
     resolveUserId: () => Promise.resolve(opts.userId === undefined ? 'u1' : opts.userId),
     resolvePermissions: () => Promise.resolve(new Set(opts.permissions ?? ['upload_photo'])),
     findTask: (id) => Promise.resolve((opts.tasks ?? { mine: { assigneeId: 'u1' } })[id] ?? null),
@@ -54,6 +56,22 @@ async function withLength(req: Request): Promise<Request> {
   headers.set('content-length', String(body.byteLength));
   return new Request('http://localhost/api/photos', { method: 'POST', headers, body });
 }
+
+describe('handlePhotoUpload — storage health gate (ORQ-70)', () => {
+  it('503s before reading the body or writing when storage is unhealthy', async () => {
+    const h = harness({ storageWritable: false });
+    const res = await handlePhotoUpload(await withLength(uploadRequest()), h.deps);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).not.toBeNull();
+    expect(h.puts).toEqual([]);
+  });
+
+  it('401 still wins over 503 for unauthenticated callers', async () => {
+    const h = harness({ storageWritable: false, userId: null });
+    const res = await handlePhotoUpload(await withLength(uploadRequest()), h.deps);
+    expect(res.status).toBe(401);
+  });
+});
 
 describe('handlePhotoUpload — clientId ownership (F1)', () => {
   it('uploads a fresh clientId for the assignee', async () => {

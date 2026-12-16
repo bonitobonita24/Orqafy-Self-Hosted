@@ -12,7 +12,8 @@ import { NextResponse } from 'next/server';
 import { buildDocumentKey } from '@orqafy/storage';
 import { resolveRequestUserId } from '@/server/request-auth';
 import { resolveUserPermissions } from '@/server/permissions';
-import { getStorageAdapter } from '@/server/storage';
+import { assertStorageWritable, getStorageAdapter } from '@/server/storage';
+import { StorageUnavailableError } from '@/server/storage-health';
 
 // Buffer + the aws-sdk require the Node.js runtime (not the Edge runtime).
 export const runtime = 'nodejs';
@@ -121,6 +122,20 @@ export async function POST(req: Request): Promise<Response> {
   const permissions = await resolveUserPermissions(userId);
   if (!permissions.has('manage_files')) {
     return NextResponse.json({ error: 'Missing permission: manage_files' }, { status: 403 });
+  }
+
+  // ORQ-70: fail fast with 503 when the storage probe is unhealthy — before any
+  // of the body is read (a hung NFS backend would otherwise stall the upload).
+  try {
+    await assertStorageWritable();
+  } catch (err) {
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: 'File storage is temporarily unavailable.' },
+        { status: 503, headers: { 'Retry-After': '15' } },
+      );
+    }
+    throw err;
   }
 
   // Reject an oversized declared Content-Length before touching the body at

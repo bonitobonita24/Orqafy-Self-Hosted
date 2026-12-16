@@ -18,11 +18,13 @@ const auth: NextAuthResult['auth'] = NextAuth(authConfig).auth;
 // `/api/mobile` (the mobile login endpoint) is public at the EDGE: it
 // authenticates by definition (email + password → bearer token), so the edge
 // must not 307-redirect it to the HTML /login page.
+// `/api/health/*` is public at the edge: load balancers/uptime probes carry no session
+// and it returns only a bare ok/unavailable status (ORQ-70).
 // The byte-upload/download routes `/api/photos` (+ `/api/photos/[id]`, ORQ-32)
 // and `/api/media` (+ `/api/media/[id]`) are NOT listed here: they are excluded
 // from the matcher entirely (see `config` below) because middleware caps request
 // bodies at 10 MB (ORQ-31). Each is its own auth boundary.
-const PUBLIC_PREFIXES = ['/login', '/setup', '/api/auth', '/api/trpc', '/api/mobile'];
+const PUBLIC_PREFIXES = ['/login', '/setup', '/api/auth', '/api/trpc', '/api/mobile', '/api/health'];
 
 // The auth() wrapper's return type references a non-portable internal path, so
 // the default export is annotated to Next's portable NextMiddleware type.

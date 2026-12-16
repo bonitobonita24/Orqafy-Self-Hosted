@@ -17,8 +17,15 @@ vi.mock('@/server/request-auth', () => ({
 vi.mock('@/server/permissions', () => ({
   resolveUserPermissions: () => Promise.resolve(new Set(['manage_files'])),
 }));
+const storageState = vi.hoisted(() => ({ writable: true }));
 vi.mock('@/server/storage', () => ({
   getStorageAdapter: () => ({ putObject: () => Promise.resolve() }),
+  assertStorageWritable: async (): Promise<void> => {
+    if (!storageState.writable) {
+      const { StorageUnavailableError } = await import('@/server/storage-health');
+      throw new StorageUnavailableError();
+    }
+  },
 }));
 
 const { POST, isAllowedUpload } = await import('./route');
@@ -54,6 +61,27 @@ function uploadRequest(name: string, type: string): Request {
   form.set('file', new File([new Uint8Array([1, 2, 3])], name, { type }));
   return new Request('http://localhost/api/media', { method: 'POST', body: form });
 }
+
+describe('POST /api/media — storage health gate (ORQ-70)', () => {
+  it('503s quickly, without reading the body, when storage is unhealthy', async () => {
+    storageState.writable = false;
+    try {
+      const started = Date.now();
+      const res = await POST(uploadRequest('photo.png', 'image/png'));
+      expect(res.status).toBe(503);
+      expect(res.headers.get('retry-after')).toBe('15');
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(JSON.stringify(await res.json())).not.toMatch(/EIO|nfs|timed out/i);
+    } finally {
+      storageState.writable = true;
+    }
+  });
+
+  it('healthy path is unaffected', async () => {
+    const res = await POST(uploadRequest('photo.png', 'image/png'));
+    expect(res.status).toBe(200);
+  });
+});
 
 describe('POST /api/media — upload allowlist enforcement (audit M-5)', () => {
   it('400s an evil.html upload declared as text/html', async () => {

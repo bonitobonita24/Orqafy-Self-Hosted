@@ -40,6 +40,8 @@ export interface PhotoUploadDeps {
   findTask(taskId: string): Promise<{ assigneeId: string | null } | null>;
   findPhotoByClientId(clientId: string): Promise<{ capturedBy: string; storageKey: string } | null>;
   putObject(args: { key: string; body: Buffer; contentType: string }): Promise<void>;
+  /** ORQ-70 fail-fast gate: false when the cached storage probe says writes would hang/fail. */
+  storageWritable(): Promise<boolean>;
 }
 
 /** Multipart envelope allowance on top of the file cap for the early length check. */
@@ -66,6 +68,14 @@ export async function handlePhotoUpload(req: Request, deps: PhotoUploadDeps): Pr
   const permissions = await deps.resolvePermissions(userId);
   if (!permissions.has('upload_photo')) {
     return json({ error: 'Missing permission: upload_photo' }, 403);
+  }
+
+  // ORQ-70: refuse fast (503) when storage is unhealthy — before the limiter is
+  // charged and before any body bytes are read.
+  if (!(await deps.storageWritable())) {
+    return json({ error: 'File storage is temporarily unavailable.' }, 503, {
+      'Retry-After': '15',
+    });
   }
 
   // Per-user volume cap — counted before any body bytes are read.

@@ -2,7 +2,7 @@
 // install). Writes keys as files under `baseDir` — which in the NAS deployment
 // can be the mounted NFS path, so bytes still land on the same volume (R-2).
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -15,9 +15,12 @@ import {
   type PutObjectInput,
   type PutObjectResult,
   type StorageAdapter,
+  type StorageHealth,
+  type StorageHealthOptions,
   type StorageObjectMeta,
   type StorageProvider,
 } from './adapter';
+import { HEALTH_KEY_PREFIX, runHealthProbe } from './health-probe';
 
 const DEFAULT_EXPIRY_SECONDS = 900;
 
@@ -108,6 +111,20 @@ export class LocalDiskStorageAdapter implements StorageAdapter {
       results.push({ key, size: info.size, lastModified: info.mtime });
     }
     return results;
+  }
+
+  health(options: StorageHealthOptions): Promise<StorageHealth> {
+    return runHealthProbe(async (signal) => {
+      const key = `${HEALTH_KEY_PREFIX}${randomUUID()}`;
+      const path = this.pathFor(key);
+      try {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, 'ok', { signal });
+        await access(path);
+      } finally {
+        await rm(path, { force: true }).catch(() => undefined);
+      }
+    }, options.timeoutMs);
   }
 
   // Local disk has no native presigning. We synthesise a URL an app-side proxy

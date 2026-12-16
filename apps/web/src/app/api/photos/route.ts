@@ -11,7 +11,8 @@
 import { prisma } from '@orqafy/db';
 import { resolveRequestUserId } from '@/server/request-auth';
 import { resolveUserPermissions } from '@/server/permissions';
-import { getStorageAdapter } from '@/server/storage';
+import { assertStorageWritable, getStorageAdapter } from '@/server/storage';
+import { StorageUnavailableError } from '@/server/storage-health';
 import { handlePhotoUpload } from '@/server/photo-upload';
 import { checkPhotoUploadRateLimit, getRateLimitStore } from '@/server/rate-limit';
 
@@ -29,6 +30,14 @@ export function POST(req: Request): Promise<Response> {
         where: { clientId },
         select: { capturedBy: true, storageKey: true },
       }),
+    storageWritable: () =>
+      assertStorageWritable().then(
+        () => true,
+        (err: unknown) => {
+          if (err instanceof StorageUnavailableError) return false;
+          throw err;
+        },
+      ),
     putObject: async (args) => {
       await getStorageAdapter().putObject(args);
     },
