@@ -3,12 +3,16 @@
 **Last updated:** 2026-12-15
 
 <!-- Structured fields read by scripts/sync-context.sh (first match wins) — keep current. -->
-- **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.3.0 released
-- **LAST_DONE:** ORQ-69 login throttling (D-41) merged to local main 8d03c98, verified live; ORQ-68 NFS hardware test done (31a89fd)
-- **NEXT:** owner word on v0.4.0 release (26 commits unpushed) → continue ORQ-70 storage health probe (scoped, dispatch worker) → ORQ-71/72
+- **PHASE:** 7/8 — web v1 feature-complete; Phase 5 ✅ · Phase 6 ✅; v0.4.0 released
+- **LAST_DONE:** v0.4.0 released 2026-12-17 (eabf668): ORQ-69 login throttling, ORQ-70 storage health probe (D-42), effect + ORQ-73 audit fixes (0 critical)
+- **NEXT:** ORQ-71 versitygw multipart sidecar leak → ORQ-72 slow LIST on NFS → mobile trusted-device token
 - **BLOCKERS:** device/tunnel/NAS tests need hardware/live tunnel; Tauri + cloud add-on owner-gated
 
-## ⭐ NEWEST — 2026-12-16 (quick save)
+## ⭐ NEWEST — 2026-12-17
+- ✅ v0.4.0 released: merges 0bc727a (effect + ORQ-73) + b99d0d1 (ORQ-70), PRODUCT.md D-42 b4a4cb0, release eabf668 pushed with tag. Merged-main gate: typecheck/lint/test green (web 475, mobile 157, storage 31+7 skip), uncached build green, gitleaks clean. Branches + worktrees removed.
+- Audit: 0 critical / 21 high — all remaining high are Expo @expo/cli tar-7 (mobile dev tooling only).
+
+## 2026-12-16 (quick save)
 - 🔨 In flight, UNVERIFIED: ORQ-70 worker on `feat/orq-70-storage-health` (`../orq-wt-orq70`); effect ReDoS override on `fix/effect-redos-override` (`../orq-wt-effect`). Handoff: `.sessions/slot-42/next-session`.
 - ⏳ Asked owner: release v0.4.0 now or after these merge (rec: after); PRODUCT.md deny-default wording proposal pending.
 
