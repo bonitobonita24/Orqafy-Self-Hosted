@@ -560,3 +560,9 @@ mean N replicas get N times the points (single replica today).
 **Consequence:** PRODUCT.md "Login protection (D-41)" paragraph added. Tasks 0-10 on `feat/login-throttling`.
 Source: owner, 2026-11-28.
 **Implementation note (2026-11-28, PM [HOW]):** B/B2/C1/C24 are reserved before verify and refunded 1 point on success, so they count failures only (standard §1 table); A is reset on success.
+
+### D-42 — Storage outage = deny uploads (STORAGE_FALLBACK=deny), app-level health probe (ORQ-70)
+**Decision:** The app probes real storage I/O (canary put→head→delete, 3 s timeout, cached 15 s) and refuses uploads with 503 when unhealthy; no local-disk fallback in v1 (later opt-in `STORAGE_FALLBACK=local` per R2 §5.4). `GET /api/health/storage` is public at the edge and returns only a bare status.
+**Why:** ORQ-68 test 4 — Versity `/health` stays 200 while the NFS backend hangs; a silent local fallback splits the corpus across two media.
+**Consequence:** PRODUCT.md "File Uploads" wording changed (removed "with a local-disk fallback"). Merged b99d0d1.
+Source: owner "apply it", 2026-12-17.

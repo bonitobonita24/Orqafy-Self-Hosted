@@ -215,8 +215,12 @@ a possible future feature, not v1 behaviour.
 ## Conditional Features
 
 - **File Uploads:** yes — documents, drawings, site photos. Storage via an S3-compatible store (Versity S3 Gateway, D-40); on a
-  NAS-backed install, the Versity gateway's posix backend sits on the NFS mount (R-2), with a local-disk fallback; same
-  code path either way. No object-store web console is shipped to customers.
+  NAS-backed install, the Versity gateway's posix backend sits on the NFS mount (R-2); same code path either way. The
+  app probes real storage I/O itself (the gateway's own health check can stay green while the NFS backend hangs) and,
+  when storage is unhealthy, refuses uploads with a clear 503 rather than writing elsewhere (`STORAGE_FALLBACK=deny`,
+  the default). A local-disk fallback is a possible later opt-in (`STORAGE_FALLBACK=local`, with per-object backend
+  tracking and a pending-migration admin banner per R2_NAS_STORAGE.md §5.4); it is not part of v1. No object-store web
+  console is shipped to customers.
 - **Background Jobs (Valkey + BullMQ):** OCR + document matching, file-sync orchestration, notification
   dispatch, scheduled reminders, progress roll-ups.
 - **Realtime:** **web = real-time** (kanban board + notifications update live via websocket);
