@@ -4,6 +4,24 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-12-16/17 — v0.4.0 release: storage health probe + security fixes
+
+**In your words:** resume, finish ORQ-70, then merge, apply the spec wording, and release v0.4.0.
+
+✅ Done
+- ORQ-70 storage health probe: uploads get a 503 when storage is down, plus `/api/health/storage` (D-42). Merged b99d0d1.
+- Security: `effect` ReDoS fix and ORQ-73 (cross-spawn critical, ws, minimatch, tar in-major). Audit now 0 critical / 21 high. Merged 0bc727a.
+- PRODUCT.md "File Uploads" wording applied (no local-disk fallback in v1).
+- v0.4.0 released (eabf668, tag pushed), GitHub CI run 49935428088 success. Merged-main gate green, uncached build green, gitleaks clean.
+- Dev app + worker images rebuilt (stack not running).
+
+⏳ Next
+- ORQ-71 versitygw multipart leak · ORQ-72 slow LIST on NFS · mobile trusted-device token.
+
+💬 Notes
+- The 21 remaining high advisories are all `tar` inside Expo's CLI (mobile build tools, not shipped). They clear when Expo moves to tar 8.
+- ORQ-70 is not yet tested on a running stack with a hung NFS share.
+
 ## 2026-11-28 → 12-01 — login throttling + NFS test (emergency save)
 
 **In your words:** do everything queued: NFS test on the NAS stand-in, rebuild dev, add login protection, then stop the loop safely.
