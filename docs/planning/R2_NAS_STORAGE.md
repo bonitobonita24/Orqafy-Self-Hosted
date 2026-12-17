@@ -397,6 +397,10 @@ volumes:
 4. Nothing on local disk: `docker diff orq68nfs_s3` showed only `A /data` (the mount point); no local volume data was created.
 5. `systemctl start nfs-server` (`active`). The blocked PUT then **completed by itself after 116 s total, object 1,073,741,824 bytes**. A fresh put/get worked **about 57 s** after the restart (NFSv4 grace/lease period) **with no container restart** (`RestartCount=0`, same StartedAt). Recovery is automatic.
 
+### Update 2026-12-17 (ORQ-71)
+
+Test 2's hygiene failure (multipart sidecar files left in `meta/.sgwtmp/multipart/<id>/`) is an upstream bug (versity/versitygw#2561), fixed in versitygw >= v1.11.0 (PR #2585); the dev stack now pins v1.12.0. Re-verified: 0 leftover sidecar files after 5 completed + 1 aborted multipart uploads on v1.12.0 (75 on v1.10.0). Sidecar dirs already leaked by v1.10.0 are NOT cleaned automatically by the upgrade; clean once with `rm -rf <sidecar>/<bucket>/.sgwtmp/multipart/*` while no uploads are in flight.
+
 ### Caveats
 
 - Stand-in server (ext4/LVM nfsd), not UGREEN/UGOS/Btrfs; a different NFS server's rename, lock and attribute-cache behaviour may differ.

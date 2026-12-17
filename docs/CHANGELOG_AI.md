@@ -2,6 +2,13 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-12-17 — versitygw v1.10.0 -> v1.12.0, multipart sidecar leak fixed (ORQ-71) [CLAUDE_CODE]
+- **[FIX]** `deploy/compose/dev/docker-compose.infra.yml` `s3` image `versity/versitygw:v1.12.0`. v1.10.0 left sidecar files in
+  `meta/<bucket>/.sgwtmp/multipart/<id>/` after complete/abort (upstream #2561, fixed by #2585 in v1.11.0).
+- **[VERIFY]** Throwaway containers, 5 completed (6x5 MB) + 1 aborted multipart: v1.10.0 = 75 leftover sidecar files, v1.12.0 = 0;
+  5/5 sha256 match on both; `@orqafy/storage` suite 38/38 against v1.12.0. Leaked dirs from older runs are not auto-cleaned.
+  Branch `fix/orq-71-versitygw-bump`, local only.
+
 ## 2026-11-28 — Login throttling, one module for every password check (ORQ-69, D-41) [CLAUDE_CODE]
 - **[FEATURE]** `apps/web/src/server/login-throttle/`: limiters A / B / B2 / C1 / C24 / G enforced atomically BEFORE the single
   bcrypt compare, HMAC-keyed (key id + rotation), trusted-device cookie (skips B/B2 only), never fails open (Valkey outage
