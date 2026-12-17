@@ -103,7 +103,7 @@ describe('login — trusted-device token', () => {
 
   it('429 throws Login failed (unchanged) and saves no device token', async () => {
     respond(429, { deviceToken: 'd1' });
-    await expect(login('a@x.io', 'pw')).rejects.toThrow(new AuthError('Login failed'));
+    await expect(login('a@x.io', 'pw')).rejects.toMatchObject({ message: 'Login failed' });
     expect(saveDeviceToken).not.toHaveBeenCalled();
   });
 });
@@ -114,5 +114,68 @@ describe('logout', () => {
     expect(clearToken).toHaveBeenCalledTimes(1);
     expect(getDeviceToken).not.toHaveBeenCalled();
     expect(saveDeviceToken).not.toHaveBeenCalled();
+  });
+});
+
+// ORQ-75: 429 lock / login-disabled responses are typed, not "Login failed".
+function respond429(
+  body: unknown,
+  retryAfter: string | null,
+  jsonFails = false,
+): void {
+  fetchMock.mockResolvedValue({
+    status: 429,
+    ok: false,
+    headers: { get: (n: string): string | null => (n.toLowerCase() === 'retry-after' ? retryAfter : null) },
+    json: () => (jsonFails ? Promise.reject(new Error('bad json')) : Promise.resolve(body)),
+  });
+}
+
+async function failure(): Promise<AuthError> {
+  try {
+    await login('a@x.io', 'pw');
+  } catch (e) {
+    if (e instanceof AuthError) return e;
+    throw e;
+  }
+  throw new Error('expected AuthError');
+}
+
+describe('login — 429 handling (ORQ-75)', () => {
+  it('429 with code login_disabled -> kind login_disabled', async () => {
+    respond429({ error: 'off', code: 'login_disabled' }, '600');
+    const err = await failure();
+    expect(err.kind).toBe('login_disabled');
+    expect(err.message).toBe('Login failed');
+  });
+
+  it('429 with Retry-After 120 -> rate_limited, retryAfterSec 120', async () => {
+    respond429({ error: 'Too many attempts' }, '120');
+    const err = await failure();
+    expect(err.kind).toBe('rate_limited');
+    expect(err.retryAfterSec).toBe(120);
+  });
+
+  it('429 without Retry-After -> retryAfterSec null', async () => {
+    respond429({ error: 'Too many attempts' }, null);
+    const err = await failure();
+    expect(err.kind).toBe('rate_limited');
+    expect(err.retryAfterSec).toBeNull();
+  });
+
+  it('429 with unparseable body -> plain rate_limited', async () => {
+    respond429(null, '60', true);
+    const err = await failure();
+    expect(err.kind).toBe('rate_limited');
+    expect(err.retryAfterSec).toBe(60);
+  });
+
+  it('401 -> kind invalid; other status and network failure -> kind failed', async () => {
+    respond(401, {});
+    expect((await failure()).kind).toBe('invalid');
+    respond(500, {});
+    expect((await failure()).kind).toBe('failed');
+    fetchMock.mockRejectedValue(new Error('net'));
+    expect((await failure()).kind).toBe('failed');
   });
 });

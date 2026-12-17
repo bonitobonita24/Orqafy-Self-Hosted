@@ -18,21 +18,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthContext';
-import { AuthError } from '@/auth/auth';
+import { loginErrorMessage } from '@/auth/login-message';
 import { colors } from '@/theme/colors';
-
-/** Turn a signIn rejection into copy a site worker can act on. */
-function messageFor(error: unknown): string {
-  if (error instanceof AuthError) {
-    if (error.message === 'Invalid credentials') {
-      return 'Incorrect email or password.';
-    }
-    if (error.message === 'Login failed') {
-      return 'Could not reach the server — check your connection.';
-    }
-  }
-  return 'Something went wrong. Please try again.';
-}
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
@@ -60,7 +47,7 @@ export default function LoginScreen() {
       await signIn(trimmedEmail, password);
       // On success the auth gate re-renders into the tab tree; nothing to do here.
     } catch (err) {
-      setError(messageFor(err));
+      setError(loginErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
