@@ -36,7 +36,7 @@ services:
   # Bucket bootstrap = mkdir of the bucket dir (no init container).
   # Flags: https://github.com/versity/versitygw (posix --sidecar, --health, ROOT_ACCESS_KEY/ROOT_SECRET_KEY).
   s3:
-    image: versity/versitygw:v1.10.0
+    image: versity/versitygw:v1.12.0
     container_name: orqafy_dev_s3
     restart: "no"
     environment:
