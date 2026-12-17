@@ -554,12 +554,13 @@ server and not by the client. Incompatible with `output: 'standalone'` (not used
 flag (D-37 "disabled until reset"; the standard says reset does not clear C); no MFA step-up on unlock (no MFA in the
 app), so `manage_users` + written reason + 20/day cap instead; no manual IP (B) unlock (expires in <= 2 h, no
 tech-support tier in single-org); no notify-owner email (no SMTP, D-37), audit + ERROR log + spike-mode audit stand in;
-mobile has no device token yet, so B can lock a CGNAT carrier IP for mobile (follow-up); per-process memory counters
+mobile carries the same signed device value as an `X-Orqafy-Device` header (ORQ-74); per-process memory counters
 mean N replicas get N times the points (single replica today).
 **UX (PM, 2026-11-28):** a C24-disabled account (correct password only) gets code `login_disabled` (HTTP 429 kept) on web and mobile with an "ask an administrator to reset your password" message, not a minutes count. Unknown / wrong-password answers stay identical (DoD-6).
 **Consequence:** PRODUCT.md "Login protection (D-41)" paragraph added. Tasks 0-10 on `feat/login-throttling`.
 Source: owner, 2026-11-28.
 **Implementation note (2026-11-28, PM [HOW]):** B/B2/C1/C24 are reserved before verify and refunded 1 point on success, so they count failures only (standard §1 table); A is reset on success.
+**Implementation note (2026-12-18, ORQ-74, [HOW]):** the mobile login returns `deviceToken` (the same signed value and keyring as `orq_td`); the app stores it in SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and sends it as `X-Orqafy-Device` on login only. Same scope: bypasses B/B2 only, 90 days, bound to user id + passwordChangedAt; sign-out keeps it (not a credential).
 
 ### D-42 — Storage outage = deny uploads (STORAGE_FALLBACK=deny), app-level health probe (ORQ-70)
 **Decision:** The app probes real storage I/O (canary put→head→delete, 3 s timeout, cached 15 s) and refuses uploads with 503 when unhealthy; no local-disk fallback in v1 (later opt-in `STORAGE_FALLBACK=local` per R2 §5.4). `GET /api/health/storage` is public at the edge and returns only a bare status.

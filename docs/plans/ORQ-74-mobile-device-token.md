@@ -184,8 +184,7 @@ a third failure goes back to the PM.
 
 ## Review
 
-_To be filled by a reviewer who did not author T1-T3 (`~/.claude/library/review-policy.md`): diff vs this plan,
-test evidence, any deviation._
+T1 4dec854, T2 c15cbae, T3 <this commit>; checker + PM live check pending.
 
 ## Questions for the owner
 
@@ -193,8 +192,10 @@ test evidence, any deviation._
    handset), or only the last person who signed in? **Recommendation:** last person only, the same as the web
    browser cookie. It is simpler, and a second user only gets the normal limits until their own first sign-in
    on that phone.
+   **Answer (owner, 2026-12-18):** recommendation accepted: last signed-in user only.
 2. **Mobile lock message (found while planning):** today the app shows "Could not reach the server" when an
    account or network is locked, or when password sign-in is turned off. D-41 says mobile should show "ask an
    administrator to reset your password" and the wait time. Fold that fix into ORQ-74 or log it as a separate
    task? **Recommendation:** separate task (ORQ-75). It is a UI change with its own copy, and ORQ-74 stays a
    pure security change.
+   **Answer (owner, 2026-12-18):** recommendation accepted: separate task ORQ-75.

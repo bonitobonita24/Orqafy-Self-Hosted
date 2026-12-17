@@ -4,6 +4,24 @@ Human-readable accomplishment report, one section per working session, **newest 
 
 **Legend:** ✅ done & verified · 🔨 partial / in progress · ⏳ not yet / next · 💬 decision / note · ⛔ blocked
 
+## 2026-12-18 — ORQ-71/72 shipped, mobile trusted-device token built (ORQ-74)
+
+**In your words:** full auto mode: ship the versitygw bump and the LIST guard, then build the mobile device token.
+
+✅ Done
+- ORQ-71 versitygw v1.12.0 (pushed, CI green).
+- ORQ-72 bucket-LIST lint guard (pushed, CI green).
+
+🔨 In progress
+- ORQ-74 built T1+T2+T3 on `feat/orq-74-mobile-device-token`; checker + live check pending.
+
+⏳ Next
+- ORQ-75 mobile lock / login-disabled messages (D-41 UX).
+
+💬 Notes
+- Owner answers: one phone remembers the last signed-in user only; the mobile lock message is a separate task (ORQ-75).
+- Full auto mode engaged.
+
 ## 2026-12-16/17 — v0.4.0 release: storage health probe + security fixes
 
 **In your words:** resume, finish ORQ-70, then merge, apply the spec wording, and release v0.4.0.
