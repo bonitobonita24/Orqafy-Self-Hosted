@@ -7,7 +7,7 @@
 // rejection. NATIVE via token-store — typecheck-only here.
 import { MOBILE_LOGIN_URL } from '@/config';
 
-import { clearToken, saveToken } from './token-store';
+import { clearToken, getDeviceToken, saveDeviceToken, saveToken } from './token-store';
 
 /** The safe, non-sensitive user identity carried by the session. */
 export interface AuthUser {
@@ -27,19 +27,37 @@ export class AuthError extends Error {
 /** Server response shape for a successful login (chunk 3a). */
 interface LoginResponse {
   token: string;
+  /** ORQ-74 trusted-device token (optional); skips the per-IP login lock only. */
+  deviceToken?: unknown;
   user: AuthUser;
 }
+
+/** Upper bound on a storable device token (matches the plan's sanity cap). */
+const MAX_DEVICE_TOKEN_LENGTH = 1024;
 
 /**
  * Authenticate and persist the session token.
  * @throws {AuthError} `'Invalid credentials'` on 401, `'Login failed'` otherwise.
  */
 export async function login(email: string, password: string): Promise<AuthUser> {
+  // Trusted-device token (ORQ-74): sent on login only. A read failure must never
+  // break login — it just means no header (normal limits apply).
+  let deviceToken: string | null = null;
+  try {
+    deviceToken = await getDeviceToken();
+  } catch {
+    deviceToken = null;
+  }
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (deviceToken !== null && deviceToken.length > 0) {
+    headers['X-Orqafy-Device'] = deviceToken;
+  }
+
   let res: Response;
   try {
     res = await fetch(MOBILE_LOGIN_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: JSON.stringify({ email, password }),
     });
   } catch {
@@ -65,6 +83,16 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   }
 
   await saveToken(data.token);
+
+  // Overwrite the single device-token slot (last signed-in user). Best effort.
+  const issued = data.deviceToken;
+  if (typeof issued === 'string' && issued.length > 0 && issued.length <= MAX_DEVICE_TOKEN_LENGTH) {
+    try {
+      await saveDeviceToken(issued);
+    } catch {
+      // never fail login over device-token persistence
+    }
+  }
   return data.user;
 }
 
