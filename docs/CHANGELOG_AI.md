@@ -2,6 +2,10 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-12-18 — Mobile trusted-device token, recorded in D-41 (ORQ-74) [CLAUDE_CODE]
+- **[FEATURE]** Server `4dec854`: mobile login accepts `X-Orqafy-Device` and returns `deviceToken` (same signed value/keyring as `orq_td`). Mobile `c15cbae`: stored in SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`), sent on login only, kept across sign-out.
+- **[DOCS]** D-41 deviation clause replaced + implementation note; plan `64844f8` with owner answers (Q1 last user only, Q2 separate task ORQ-75); ORQ-75 opened. Branch `feat/orq-74-mobile-device-token`, local only; checker + PM live check pending.
+
 ## 2026-12-17 — Lint guard against bucket LIST, NFS LIST cost recorded (ORQ-72) [CLAUDE_CODE]
 - **[FEATURE]** `eslint.base.mjs`: `no-restricted-syntax` error on any `.listObjects()` call (new `allowBucketList` option; only
   `packages/storage/eslint.config.mjs` sets it). Message: "Bucket LIST is O(n) and ~57 objects/s on NFS — query the DB index instead (ORQ-72)".

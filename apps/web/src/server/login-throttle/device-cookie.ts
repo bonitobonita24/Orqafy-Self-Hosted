@@ -7,6 +7,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Keyring } from './config';
 
 export const DEVICE_COOKIE_NAME = 'orq_td';
+/** Mobile transport (ORQ-74): same token value as `orq_td`, carried in a request header. */
+export const DEVICE_HEADER_NAME = 'x-orqafy-device';
 const PURPOSE = 'device';
 const MAX_COOKIE_CHARS = 1024;
 
@@ -99,6 +101,13 @@ export function readDeviceCookie(cookieHeader: string | null | undefined): strin
     if (part.slice(0, idx).trim() === DEVICE_COOKIE_NAME) return part.slice(idx + 1).trim() || null;
   }
   return null;
+}
+
+/** Pull the device token out of the mobile `X-Orqafy-Device` header (trimmed; empty or oversized -> null). */
+export function readDeviceHeader(req: Request): string | null {
+  const v = req.headers.get(DEVICE_HEADER_NAME)?.trim();
+  if (!v || v.length > MAX_COOKIE_CHARS) return null;
+  return v;
 }
 
 /** True when the request reached us over https (direct or via a proxy's X-Forwarded-Proto). */

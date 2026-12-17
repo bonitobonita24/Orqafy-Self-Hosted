@@ -35,6 +35,8 @@ vi.mock('../../../../lib/password', () => ({ verifyPassword: verify }));
 vi.mock('../../../../lib/mobile-token', () => ({ signMobileToken: (id: string) => Promise.resolve(`tok-${id}`) }));
 
 const { POST } = await import('./route');
+const { getLoginThrottleConfig } = await import('../../../../server/login-throttle/config');
+const { signDeviceCookie, verifyDeviceCookie } = await import('../../../../server/login-throttle/device-cookie');
 
 let n = 0;
 function addUser(over: Partial<Row> = {}): Row {
@@ -52,10 +54,14 @@ function addUser(over: Partial<Row> = {}): Row {
   rows.set(row.id, row);
   return row;
 }
-function req(body: unknown, ip = '203.0.113.9', raw?: string): Request {
+function req(body: unknown, ip = '203.0.113.9', raw?: string, device?: string): Request {
   return new Request('http://localhost/api/mobile/login', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-orqafy-peer-ip': ip },
+    headers: {
+      'content-type': 'application/json',
+      'x-orqafy-peer-ip': ip,
+      ...(device === undefined ? {} : { 'x-orqafy-device': device }),
+    },
     body: raw ?? JSON.stringify(body),
   });
 }
@@ -125,5 +131,104 @@ describe('POST /api/mobile/login (throttled)', () => {
         'Password sign-in is turned off for this account after too many failed attempts. Ask an administrator to reset your password.',
       code: 'login_disabled',
     });
+  });
+});
+
+describe('POST /api/mobile/login trusted-device token (ORQ-74)', () => {
+  const cfg = getLoginThrottleConfig();
+  const tokenFor = (u: Row, over: { userId?: string; passwordChangedAt?: Date | null; now?: number } = {}) =>
+    signDeviceCookie(cfg.keyring, {
+      userId: over.userId ?? u.id,
+      passwordChangedAt: over.passwordChangedAt === undefined ? u.passwordChangedAt : over.passwordChangedAt,
+      days: cfg.deviceCookieDays,
+      ...(over.now === undefined ? {} : { now: over.now }),
+    });
+  async function lockIp(ip: string): Promise<void> {
+    for (let i = 0; i < cfg.b.points; i++) {
+      await POST(req({ email: `throwaway${n}-${i}-${ip}@nowhere.test`, password: 'nope' }, ip));
+    }
+  }
+  const login = (u: Row, ip: string, device?: string) =>
+    POST(req({ email: u.email, password: 'right-password' }, ip, undefined, device));
+
+  it('a successful login returns a deviceToken that verifies for that user', async () => {
+    const u = addUser({ passwordChangedAt: new Date(1_700_000_000_000) });
+    const res = await login(u, '198.51.100.20');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { deviceToken: string };
+    expect(typeof body.deviceToken).toBe('string');
+    expect(
+      verifyDeviceCookie(cfg.keyring, body.deviceToken, { userId: u.id, passwordChangedAt: u.passwordChangedAt }),
+    ).toBe(true);
+  });
+
+  it('B-locked IP: no header -> 429; valid header -> 200 + fresh token', async () => {
+    const ip = '198.51.100.21';
+    await lockIp(ip);
+    const u = addUser();
+    expect((await login(u, ip)).status).toBe(429);
+    const res = await login(u, ip, tokenFor(u));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { deviceToken?: string }).deviceToken).toEqual(expect.any(String));
+  });
+
+  it('B-locked IP: forged / other-user / expired / stale-pca / garbage / oversized tokens get normal limits (429)', async () => {
+    const ip = '198.51.100.22';
+    await lockIp(ip);
+    const u = addUser({ passwordChangedAt: new Date(1_700_000_000_000) });
+    const other = addUser();
+    const good = tokenFor(u);
+    const [p, sg] = good.split('.') as [string, string];
+    const bad: Record<string, string> = {
+      forgedMac: `${p}.${sg.slice(0, -2)}AA`,
+      otherUser: tokenFor(other),
+      expired: tokenFor(u, { now: Date.now() - (cfg.deviceCookieDays + 1) * 86_400_000 }),
+      stalePca: tokenFor(u, { passwordChangedAt: new Date(1_600_000_000_000) }),
+      garbage: 'x',
+      oversized: 'x'.repeat(2000),
+    };
+    for (const [name, v] of Object.entries(bad)) {
+      const res = await login(u, ip, v);
+      expect(res.status, name).toBe(429);
+      expect(await res.text(), name).not.toContain('deviceToken');
+    }
+  });
+
+  it('never bypasses limiter A: valid header + A.points wrong passwords -> correct password still 429', async () => {
+    const ip = '198.51.100.23';
+    const u = addUser();
+    const dev = tokenFor(u);
+    for (let i = 0; i < cfg.a.points; i++) {
+      const r = await POST(req({ email: u.email, password: 'nope' }, ip, undefined, dev));
+      expect(r.status).toBe(401);
+    }
+    const res = await login(u, ip, dev);
+    expect(res.status).toBe(429);
+  });
+
+  it('401 / 429 / login_disabled responses carry no deviceToken', async () => {
+    const u = addUser();
+    const dev = tokenFor(u);
+    const r401 = await POST(req({ email: u.email, password: 'nope' }, '198.51.100.24', undefined, dev));
+    expect(r401.status).toBe(401);
+    expect(await r401.text()).not.toContain('deviceToken');
+
+    const ip = '198.51.100.25';
+    await lockIp(ip);
+    const r429 = await login(addUser(), ip, 'garbage');
+    expect(r429.status).toBe(429);
+    expect(await r429.text()).not.toContain('deviceToken');
+
+    const off = addUser({ passwordLoginDisabledAt: new Date() });
+    const rOff = await login(off, '198.51.100.26', tokenFor(off));
+    expect(rOff.status).toBe(429);
+    expect(await rOff.text()).not.toContain('deviceToken');
+  });
+
+  it('no header: behaviour unchanged for old clients (200 with token + user)', async () => {
+    const u = addUser();
+    const res = await login(u, '198.51.100.27');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ token: `tok-${u.id}`, user: { id: u.id } });
   });
 });

@@ -5,12 +5,16 @@
 // 6th bad password gets 429 + Retry-After. Runs on the Node runtime because
 // bcrypt + Prisma are not edge-compatible.
 //
+// ORQ-74: header `X-Orqafy-Device` in, `deviceToken` field out (200 only) — the web `orq_td`
+// value; it bypasses limiters B/B2 only, never A/C1/C24/G (D-41).
+//
 // No Origin/CSRF check here (unlike the cookie login): this is a bearer login
 // with no ambient cookie, so a cross-site page has nothing to ride on.
 import { z } from 'zod';
 import { prisma } from '@orqafy/db';
 import { signMobileToken } from '../../../../lib/mobile-token';
 import { getClientIp } from '../../../../server/login-throttle/client-ip';
+import { signDeviceCookie, readDeviceHeader } from '../../../../server/login-throttle/device-cookie';
 import { attemptPassword } from '../../../../server/login-throttle/engine';
 import { createPrismaAttemptDeps } from '../../../../server/login-throttle/prisma-deps';
 
@@ -65,11 +69,14 @@ export async function POST(req: Request): Promise<Response> {
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) return invalid();
 
-  const result = await attemptPassword(createPrismaAttemptDeps(prisma), {
+  const deps = createPrismaAttemptDeps(prisma);
+  const deviceCookie = readDeviceHeader(req) ?? undefined;
+  const result = await attemptPassword(deps, {
     action: 'mobile',
     ip: getClientIp(req),
     email: parsed.data.email,
     password: parsed.data.password,
+    ...(deviceCookie !== undefined ? { deviceCookie } : {}),
   });
 
   if (result.kind === 'blocked') return tooMany(result.retryAfterSec);
@@ -77,8 +84,14 @@ export async function POST(req: Request): Promise<Response> {
   if (result.kind !== 'ok') return invalid();
 
   const token = await signMobileToken(result.user.id);
+  const deviceToken = signDeviceCookie(deps.config.keyring, {
+    userId: result.user.id,
+    passwordChangedAt: result.user.passwordChangedAt,
+    days: deps.config.deviceCookieDays,
+  });
   return Response.json({
     token,
+    deviceToken,
     user: { id: result.user.id, name: result.user.name, email: result.user.email },
   });
 }
