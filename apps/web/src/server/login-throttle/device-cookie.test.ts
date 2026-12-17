@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { Secret, type Keyring } from './config';
 import {
   DEVICE_COOKIE_NAME,
+  DEVICE_HEADER_NAME,
   deviceCookieSetHeader,
   readDeviceCookie,
+  readDeviceHeader,
   signDeviceCookie,
   verifyDeviceCookie,
 } from './device-cookie';
@@ -84,5 +86,27 @@ describe('Set-Cookie / Cookie header', () => {
     expect(readDeviceCookie(`a=1; ${DEVICE_COOKIE_NAME}=abc.def; b=2`)).toBe('abc.def');
     expect(readDeviceCookie('a=1')).toBeNull();
     expect(readDeviceCookie(null)).toBeNull();
+  });
+});
+
+describe('readDeviceHeader (mobile X-Orqafy-Device)', () => {
+  const mk = (v?: string) =>
+    new Request('http://localhost/x', { headers: v === undefined ? {} : { [DEVICE_HEADER_NAME]: v } });
+  it('absent, empty and whitespace-only -> null', () => {
+    expect(readDeviceHeader(mk())).toBeNull();
+    expect(readDeviceHeader(mk(''))).toBeNull();
+    expect(readDeviceHeader(mk('   '))).toBeNull();
+  });
+  it('trims the value', () => {
+    expect(readDeviceHeader(mk(' abc.def '))).toBe('abc.def');
+  });
+  it('oversized (> 1024 chars) -> null; exactly 1024 is kept', () => {
+    expect(readDeviceHeader(mk('x'.repeat(1025)))).toBeNull();
+    expect(readDeviceHeader(mk('x'.repeat(1024)))).toBe('x'.repeat(1024));
+  });
+  it('header name lookup is case-insensitive', () => {
+    const r = new Request('http://localhost/x', { headers: { 'X-Orqafy-Device': 'tok' } });
+    expect(DEVICE_HEADER_NAME).toBe('x-orqafy-device');
+    expect(readDeviceHeader(r)).toBe('tok');
   });
 });
