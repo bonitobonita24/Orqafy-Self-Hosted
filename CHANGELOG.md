@@ -4,6 +4,28 @@ All notable changes per release. A version is assigned at each push/merge to `ma
 entries are auto-derived from Conventional-Commit types. See
 `~/.claude/rules/release-changelog-discipline.md`.
 
+## v0.5.0 — 2026-12-18
+
+### [FEATURE]
+- mobile login accepts and issues device token (ORQ-74 T1) (`4dec854`)
+- store and send trusted-device token at login (ORQ-74 T2) (`c15cbae`)
+
+### [FIXED]
+- bump versitygw to v1.12.0 to stop multipart sidecar leak (ORQ-71) (`f75144a`)
+
+### [DOCS]
+- ORQ-74 verification evidence (`ed05417`)
+- ORQ-74 device token recorded in D-41 (`220d594`)
+- ORQ-74 mobile trusted-device token (`64844f8`)
+- ORQ-72 NFS LIST budget (`25b7b1a`)
+- ORQ-71 done (`92ef165`)
+- log v0.4.0 release session (`91d1698`)
+- record v0.4.0 release, ORQ-70/73 merged (`967b926`)
+
+### [CHORE]
+- forbid bucket listObjects outside storage package (ORQ-72) (`1ca44b3`)
+
+
 ## v0.4.0 — 2026-12-17
 
 ### [FEATURE]
