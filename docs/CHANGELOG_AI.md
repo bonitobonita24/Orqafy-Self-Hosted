@@ -2,6 +2,10 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-12-18 — Mobile login shows the D-41 lock / disabled messages (ORQ-75) [CLAUDE_CODE]
+- **[FIX]** `ed2dfe4` apps/mobile: `AuthError` gains `kind` + `retryAfterSec`; a 429 becomes `rate_limited` (Retry-After) or `login_disabled` (body `code`). New pure `loginErrorMessage()` (`src/auth/login-message.ts`, copy mirrors web `login-error.ts`) used by `app/login.tsx`; a 429 no longer reads "Could not reach the server". Server unchanged.
+- **[VERIFY]** Checker: mobile 183/183 tests, typecheck + lint exit 0. PM live check: dev `/api/mobile/login` returned 429 `Retry-After: 1058` `{"error":"Too many attempts"}` → maps to "Try again in 18 minutes". Not tested on a phone.
+
 ## 2026-12-18 — Mobile trusted-device token, recorded in D-41 (ORQ-74) [CLAUDE_CODE]
 - **[FEATURE]** Server `4dec854`: mobile login accepts `X-Orqafy-Device` and returns `deviceToken` (same signed value/keyring as `orq_td`). Mobile `c15cbae`: stored in SecureStore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`), sent on login only, kept across sign-out.
 - **[DOCS]** D-41 deviation clause replaced + implementation note; plan `64844f8` with owner answers (Q1 last user only, Q2 separate task ORQ-75); ORQ-75 opened. Branch `feat/orq-74-mobile-device-token`, local only; checker + PM live check pending.
