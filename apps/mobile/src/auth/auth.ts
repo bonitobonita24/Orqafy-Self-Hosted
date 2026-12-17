@@ -17,11 +17,47 @@ export interface AuthUser {
 }
 
 /** Typed auth failure — distinguishes bad credentials from transport faults. */
+export type AuthErrorKind = 'invalid' | 'rate_limited' | 'login_disabled' | 'failed';
+
 export class AuthError extends Error {
-  constructor(message: string) {
+  /** Machine-readable failure class (ORQ-75); `message` stays for older callers. */
+  readonly kind: AuthErrorKind;
+  /** Seconds from the `Retry-After` header on a 429, else null. */
+  readonly retryAfterSec: number | null;
+
+  constructor(
+    message: string,
+    opts: { kind?: AuthErrorKind; retryAfterSec?: number | null } = {},
+  ) {
     super(message);
     this.name = 'AuthError';
+    this.kind = opts.kind ?? (message === 'Invalid credentials' ? 'invalid' : 'failed');
+    this.retryAfterSec = opts.retryAfterSec ?? null;
   }
+}
+
+/** Parse a `Retry-After` seconds header; anything non-positive/non-numeric is null. */
+function parseRetryAfter(res: Response): number | null {
+  const raw = res.headers?.get('retry-after') ?? null;
+  if (raw === null || !/^\d{1,9}$/.test(raw.trim())) return null;
+  const n = Number(raw.trim());
+  return n > 0 ? n : null;
+}
+
+/** Build the typed error for a 429 (lock/rate limit vs password login disabled). */
+async function rateLimitError(res: Response): Promise<AuthError> {
+  const retryAfterSec = parseRetryAfter(res);
+  let code: unknown;
+  try {
+    const body = (await res.json()) as { code?: unknown } | null;
+    code = body?.code;
+  } catch {
+    code = undefined;
+  }
+  return new AuthError('Login failed', {
+    kind: code === 'login_disabled' ? 'login_disabled' : 'rate_limited',
+    retryAfterSec,
+  });
 }
 
 /** Server response shape for a successful login (chunk 3a). */
@@ -66,6 +102,9 @@ export async function login(email: string, password: string): Promise<AuthUser> 
 
   if (res.status === 401) {
     throw new AuthError('Invalid credentials');
+  }
+  if (res.status === 429) {
+    throw await rateLimitError(res);
   }
   if (!res.ok) {
     throw new AuthError('Login failed');
