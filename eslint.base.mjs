@@ -42,9 +42,11 @@ export const baseIgnores = {
  * @param {string} opts.tsconfigRootDir  Absolute dir holding the workspace tsconfig
  *                                       (`import.meta.dirname` — replaces the old `__dirname`).
  * @param {boolean} [opts.browser=false] Add browser globals (old `env: { browser: true }`).
+ * @param {boolean} [opts.allowBucketList=false] ORQ-72: permit `.listObjects()` calls. Only
+ *                                       `@orqafy/storage` (adapters + contract test) sets this.
  * @returns {import('typescript-eslint').ConfigArray}
  */
-export function baseConfig({ tsconfigRootDir, browser = false }) {
+export function baseConfig({ tsconfigRootDir, browser = false, allowBucketList = false }) {
   return tseslint.config(
     baseIgnores,
     // Preserve the ESLint 8 eslintrc default (OFF). Flat config flips this meta-option
@@ -74,6 +76,21 @@ export function baseConfig({ tsconfigRootDir, browser = false }) {
         '@typescript-eslint/no-explicit-any': 'error',
         '@typescript-eslint/no-unsafe-assignment': 'error',
         '@typescript-eslint/strict-boolean-expressions': 'error',
+        // ORQ-72: the database is the index — never LIST the bucket on a hot path.
+        // NOTE: a later config object that sets this rule with options REPLACES this list;
+        // merge selectors there instead of overriding.
+        ...(allowBucketList
+          ? {}
+          : {
+              'no-restricted-syntax': [
+                'error',
+                {
+                  selector: "CallExpression[callee.property.name='listObjects']",
+                  message:
+                    'Bucket LIST is O(n) and ~57 objects/s on NFS — query the DB index instead (ORQ-72)',
+                },
+              ],
+            }),
       },
     },
     // Keep LAST — turns off formatting rules that would fight Prettier.

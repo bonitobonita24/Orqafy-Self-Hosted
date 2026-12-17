@@ -87,6 +87,12 @@ export interface StorageAdapter {
   getObject(key: string): Promise<GetObjectResult>;
   deleteObject(key: string): Promise<void>;
   objectExists(key: string): Promise<boolean>;
+  /**
+   * List objects under a prefix. Admin/maintenance use ONLY: O(n) over the whole
+   * prefix and measured ~57 objects/s over NFS via versitygw (10k objects ≈ 175 s,
+   * ORQ-72). Never call on a request path — the database is the index. ESLint
+   * forbids calls outside `packages/storage`.
+   */
   listObjects(prefix?: string): Promise<StorageObjectMeta[]>;
 
   /**
