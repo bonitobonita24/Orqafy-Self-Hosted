@@ -401,6 +401,10 @@ volumes:
 
 Test 2's hygiene failure (multipart sidecar files left in `meta/.sgwtmp/multipart/<id>/`) is an upstream bug (versity/versitygw#2561), fixed in versitygw >= v1.11.0 (PR #2585); the dev stack now pins v1.12.0. Re-verified: 0 leftover sidecar files after 5 completed + 1 aborted multipart uploads on v1.12.0 (75 on v1.10.0). Sidecar dirs already leaked by v1.10.0 are NOT cleaned automatically by the upgrade; clean once with `rm -rf <sidecar>/<bucket>/.sgwtmp/multipart/*` while no uploads are in flight.
 
+### Update 2026-12-17 (ORQ-72)
+
+No application code lists the bucket (`git grep listObjects` outside `packages/storage` finds nothing). A lint guard now keeps it that way: `eslint.base.mjs` flags any `.listObjects(...)` call via `no-restricted-syntax` ("Bucket LIST is O(n) and ~57 objects/s on NFS — query the DB index instead (ORQ-72)"); only `@orqafy/storage` (adapters + contract test) opts out with `allowBucketList: true`. Any future reconciliation/repair job that must walk the bucket is a background job with a budget of about 57 objects/s (10k objects ≈ 3 min, 100k ≈ 30 min) and must page by prefix, never a single unbounded list.
+
 ### Caveats
 
 - Stand-in server (ext4/LVM nfsd), not UGREEN/UGOS/Btrfs; a different NFS server's rename, lock and attribute-cache behaviour may differ.

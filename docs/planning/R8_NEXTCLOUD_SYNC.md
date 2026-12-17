@@ -189,6 +189,8 @@ are unverified.*
 
 ---
 
+> **NFS-backed storage scan cost (ORQ-72, 2026-12-17):** a full-tree scan of NFS-backed object storage costs the same order as the measured bucket LIST: about 57 objects/s through the S3 gateway (10k objects ≈ 176 s; see R2_NAS_STORAGE.md). Sync design must avoid periodic full rescans of the storage tree; drive it from the DB index / change events instead.
+
 ## Measured resource cost (ORQ-9, 2026-11-08)
 
 Measured on the dev box; D-14 engine (`nextcloudcmd` + Nextcloud server). Raw samples were kept in the session scratchpad, not in the repo.

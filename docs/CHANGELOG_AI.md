@@ -2,6 +2,12 @@
 
 Agent-attributed change log (Rule 3/15). Newest on top.
 
+## 2026-12-17 — Lint guard against bucket LIST, NFS LIST cost recorded (ORQ-72) [CLAUDE_CODE]
+- **[FEATURE]** `eslint.base.mjs`: `no-restricted-syntax` error on any `.listObjects()` call (new `allowBucketList` option; only
+  `packages/storage/eslint.config.mjs` sets it). Message: "Bucket LIST is O(n) and ~57 objects/s on NFS — query the DB index instead (ORQ-72)".
+- **[DOCS]** JSDoc on `StorageAdapter.listObjects`; ORQ-72 notes in `R2_NAS_STORAGE.md` and `R8_NEXTCLOUD_SYNC.md`; task moved to Done.
+- **[VERIFY]** Temporary probe in `apps/web` reported the ORQ-72 error (then deleted); storage package lints clean. Branch `fix/orq-72-no-bucket-list`, local only.
+
 ## 2026-12-17 — versitygw v1.10.0 -> v1.12.0, multipart sidecar leak fixed (ORQ-71) [CLAUDE_CODE]
 - **[FIX]** `deploy/compose/dev/docker-compose.infra.yml` `s3` image `versity/versitygw:v1.12.0`. v1.10.0 left sidecar files in
   `meta/<bucket>/.sgwtmp/multipart/<id>/` after complete/abort (upstream #2561, fixed by #2585 in v1.11.0).
