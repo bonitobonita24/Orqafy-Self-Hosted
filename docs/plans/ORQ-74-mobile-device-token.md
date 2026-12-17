@@ -184,7 +184,7 @@ a third failure goes back to the PM.
 
 ## Review
 
-T1 4dec854, T2 c15cbae, T3 <this commit>; checker + PM live check pending.
+T1 4dec854, T2 c15cbae, T3 220d594. Checker PASS 8/8 (web 485+1 skip, mobile 169, typecheck/lint green, diff scope exact). PM live check on dev :56483 PASS: good login → 200 + deviceToken; 32 bad logins → IP 429; good login no header 429, valid header 200, forged 429, oversized 429. NOT tested on a phone (no hardware).
 
 ## Questions for the owner
 
