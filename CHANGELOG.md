@@ -4,6 +4,15 @@ All notable changes per release. A version is assigned at each push/merge to `ma
 entries are auto-derived from Conventional-Commit types. See
 `~/.claude/rules/release-changelog-discipline.md`.
 
+## v0.5.1 — 2026-12-18
+
+### [FIXED]
+- show D-41 lock and disabled messages on login (ORQ-75) (`ed2dfe4`)
+
+### [DOCS]
+- ORQ-75 done — changelog and task queue (`69b5c15`)
+
+
 ## v0.5.0 — 2026-12-18
 
 ### [FEATURE]
